@@ -69,6 +69,18 @@ create table if not exists songs (
   file_name text,
   settings jsonb not null default '{}'::jsonb
 );
+create table if not exists song_runs (
+  id bigserial primary key,
+  created_at timestamptz not null default now(),
+  client_id text not null unique,
+  song_id bigint not null references songs(id) on delete cascade,
+  local_date date not null,
+  hands text not null,
+  percent int,
+  spots jsonb not null default '[]'::jsonb,
+  duration_ms int not null
+);
+create index if not exists song_runs_song_idx on song_runs(song_id);
 update daily set goal_ms = 60000 * coalesce((select (settings->>'dailyGoalMinutes')::int from progress where id = 1), 5)
   where goal_ms is null;
 `;

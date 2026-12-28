@@ -40,6 +40,7 @@ Die Tastatur zeigt jeweils den Ausschnitt vom c unterhalb des tiefsten bis zum h
 - **Prüfen:** Original und erkannte Noten nebeneinander. Takte, deren Notenwerte nicht aufgehen, und schlecht lesbare Zeilen sind markiert. Tonhöhe und Länge einzelner Noten lassen sich ändern, Noten löschen.
 - **Abspielen:** Marke läuft mit, Zeilen wechseln von selbst, Wiederholungen und Sprünge wie notiert, Hände einzeln stumm, Schleife, ein Takt Vorzählen, Start bei jedem angetippten Takt. Tempo und Hände merkt sich die App je Song.
 - **Speicher:** Noten als MusicXML in der Datenbank, das Original-PDF privat in Vercel Blob. MusicXML-Dateien werden nicht zusätzlich als Original abgelegt.
+- **Mitspielen** (mit Keyboard über MIDI): Die App wartet, bis die richtigen Tasten gedrückt sind, und bewertet keinen Rhythmus. Nach zwei falschen Tönen oder fünf Sekunden zeigt sie die Notennamen. Mit einer Hand begleitet sie auf Wunsch die andere. Am Ende stehen die Takte, die gehakt haben; ein Tipp macht sie zur Schleife. Gespeichert werden letztes und bestes Ergebnis ganzer Durchgänge je Hand, die Zeit zählt zum Tagesziel.
 
 Nicht enthalten: Handyfotos, MIDI-Dateien, Liedtext, durchlaufendes Metronom.
 
@@ -87,7 +88,7 @@ npm test
 npm run e2e
 ```
 
-`npm test` prüft Notennamen, Positionen, Level, adaptive Auswahl, Serie, die Datenbanklogik und das Lesen, Abspielen und Ändern von Songs. `npm run e2e` baut die App und spielt mit Playwright komplette Abläufe durch (Login, Runden, Freischalten, Zeitmodus, Statistik, Einstellungen, Hochformat-Hinweis, Manifest, Verbindungsabbrüche, Songs). Die Claude-API ersetzt dabei ein kleiner Testserver.
+`npm test` prüft Notennamen, Positionen, Level, adaptive Auswahl, Serie, die Datenbanklogik und das Lesen, Abspielen und Ändern von Songs. `npm run e2e` baut die App und spielt mit Playwright komplette Abläufe durch (Login, Runden, Freischalten, Zeitmodus, Statistik, Einstellungen, Hochformat-Hinweis, Manifest, Verbindungsabbrüche, Keyboard, Songs, Mitspielen). Die Claude-API ersetzt dabei ein kleiner Testserver.
 
 ## Aufbau
 
@@ -97,10 +98,10 @@ npm run e2e
 - `src/lib/practiceClock.ts` – Übungszeit ohne lange Pausen
 - `src/lib/roundQueue.ts` – Warteschlange für noch nicht übertragene Runden
 - `src/lib/audio.ts` – Web Audio mit Klavier-Samples
-- `src/lib/songs/` – MusicXML lesen und ändern, Abspielplan, Player, Notenzeilen im PDF finden, Erkennung in MusicXML umsetzen
+- `src/lib/songs/` – MusicXML lesen und ändern, Abspielplan, Player, Mitspielen (`practice.ts`), Notenzeilen im PDF finden, Erkennung in MusicXML umsetzen
 - `src/lib/server/` – Datenbank (Neon oder PGlite) und Abfragen
 - `src/proxy.ts`, `src/lib/auth.ts` – Passwortschutz
-- `src/components/songs/` – Song-Liste, Hochladen, Player, Prüfansicht
+- `src/components/songs/` – Song-Liste, Hochladen, Player, Mitspielen, Prüfansicht
 - `src/components/` – Notensystem (SVG), Tastatur, Übung, Startanimation
 
 ## Nachweise

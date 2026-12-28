@@ -20,7 +20,7 @@ class Fake implements Sink {
 }
 
 const timeline: Timeline = {
-  events: [60, 62, 64, 65].map((midi, i) => ({ t: i, dur: 1, midi, hand: "rh" as const })),
+  events: [60, 62, 64, 65].map((midi, i) => ({ t: i, dur: 1, midi, hand: "rh" as const, bar: 0, tick: 0, notes: [] })),
   bars: [{ measure: 0, t: 0, length: 2 }, { measure: 1, t: 2, length: 2 }],
   length: 4,
 };

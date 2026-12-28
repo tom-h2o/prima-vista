@@ -1,5 +1,5 @@
 import "server-only";
-import { clampTempo, DEFAULT_SONG_SETTINGS, type Song, type SongInfo, type SongSettings } from "../types";
+import { clampTempo, DEFAULT_SONG_SETTINGS, type PlayedHands, type Song, type SongInfo, type SongSettings } from "../types";
 import type { SystemRange } from "../songs/transcript";
 import { db } from "./db";
 import { isFileKey, removeFile } from "./files";
@@ -52,6 +52,7 @@ function readSettings(v: unknown): SongSettings {
     tempo: Number.isFinite(tempo) && s.tempo != null ? clampTempo(tempo) : DEFAULT_SONG_SETTINGS.tempo,
     rh: s.rh !== false,
     lh: s.lh !== false,
+    accompany: s.accompany !== false,
   };
 }
 
@@ -77,7 +78,25 @@ export function validatePatch(v: unknown): SongPatch | null {
 const json = (v: unknown) => (typeof v === "string" ? JSON.parse(v) : v);
 const INFO = `id::float8 as id, title, composer, source, settings, to_char(created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as created`;
 
-function info(r: Record<string, unknown>): SongInfo {
+/** Letztes und bestes Ergebnis je Song und Hand, nur aus ganzen Durchgängen */
+async function results(songId: number | null): Promise<Map<number, SongInfo["results"]>> {
+  const q = await db();
+  const rows = await q(
+    `select distinct on (song_id, hands) song_id::float8 as song, hands, percent, spots,
+            max(percent) over (partition by song_id, hands) as best
+       from song_runs where percent is not null and ($1::bigint is null or song_id = $1::bigint)
+      order by song_id, hands, id desc`,
+    [songId],
+  );
+  const out = new Map<number, SongInfo["results"]>();
+  for (const r of rows) {
+    const song = Number(r.song);
+    out.set(song, { ...out.get(song), [r.hands as PlayedHands]: { last: Number(r.percent), best: Number(r.best), spots: json(r.spots) } });
+  }
+  return out;
+}
+
+function info(r: Record<string, unknown>, res: Map<number, SongInfo["results"]>): SongInfo {
   return {
     id: Number(r.id),
     title: String(r.title),
@@ -85,18 +104,20 @@ function info(r: Record<string, unknown>): SongInfo {
     source: r.source === "pdf" ? "pdf" : "musicxml",
     createdAt: String(r.created),
     settings: readSettings(json(r.settings)),
+    results: res.get(Number(r.id)) ?? {},
   };
 }
 
 export async function listSongs(): Promise<SongInfo[]> {
   const q = await db();
-  return (await q(`select ${INFO} from songs order by lower(title), id`)).map(info);
+  const [rows, res] = await Promise.all([q(`select ${INFO} from songs order by lower(title), id`), results(null)]);
+  return rows.map((r) => info(r, res));
 }
 
 export async function getSong(id: number): Promise<Song | null> {
   const q = await db();
   const [r] = await q(`select ${INFO}, xml, systems, file_key from songs where id = $1::bigint`, [id]);
-  return r ? { ...info(r), xml: String(r.xml), systems: readSystems(json(r.systems)), hasFile: r.file_key !== null } : null;
+  return r ? { ...info(r, await results(id)), xml: String(r.xml), systems: readSystems(json(r.systems)), hasFile: r.file_key !== null } : null;
 }
 
 export async function songFile(id: number): Promise<string | null> {

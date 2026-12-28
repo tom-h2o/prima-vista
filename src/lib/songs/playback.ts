@@ -84,6 +84,11 @@ export interface PlayEvent {
   dur: number;
   midi: number;
   hand: Hand;
+  /** Stelle im Ablauf und Einsatz im Takt */
+  bar: number;
+  tick: number;
+  /** Notenköpfe, die hier angeschlagen werden (Stellen in noteElements()) */
+  notes: number[];
 }
 
 export interface PlayBar {
@@ -153,8 +158,9 @@ export function buildTimeline(score: Score, loop?: { from: number; to: number } 
         const twin = started.get(`${key}:${n.onset}`);
         if (twin) {
           twin.dur = Math.max(twin.dur, to - from);
+          twin.notes.push(n.index);
           e = twin;
-        } else events.push((e = { t: from, dur: to - from, midi: n.midi!, hand: n.hand }));
+        } else events.push((e = { t: from, dur: to - from, midi: n.midi!, hand: n.hand, bar: bars.length - 1, tick: n.onset, notes: [n.index] }));
         started.set(`${key}:${n.onset}`, e);
       }
       if (n.tieStart) held.set(key, e);

@@ -141,7 +141,17 @@ export function validateRound(body: unknown): RoundInput | null {
   return { id: r.id, mode: r.mode, level, durationMs, completed: r.completed === true, localDate: r.localDate, answers };
 }
 
-const isDuplicate = (e: unknown) => (e as { code?: string } | null)?.code === "23505"; // unique_violation
+export const isDuplicate = (e: unknown) => (e as { code?: string } | null)?.code === "23505"; // unique_violation
+
+/** Das Tagesziel wird pro Tag festgehalten; ein schon erreichtes Ziel bleibt erreicht */
+const practiceTime = (localDate: string, ms: number, settings: Settings): Statement => [
+  `insert into daily (local_date, practice_ms, goal_ms) values ($1::date, $2, $3)
+   on conflict (local_date) do update set practice_ms = daily.practice_ms + excluded.practice_ms,
+     goal_ms = case when daily.practice_ms >= daily.goal_ms then daily.goal_ms else excluded.goal_ms end`,
+  [localDate, ms, goalMsOf(settings)],
+];
+/** Schritt für q.atomic(): Übungszeit an einem Tag dazuzählen */
+export const addPracticeTime = async (localDate: string, ms: number) => practiceTime(localDate, ms, (await getProgress()).settings);
 
 /**
  * Speichert eine Runde vollständig oder gar nicht. Wird dieselbe Runde (gleiche Kennung) noch einmal
@@ -191,13 +201,7 @@ export async function saveRound(round: RoundInput, today: string = round.localDa
     }
   }
 
-  // Das Tagesziel wird pro Tag festgehalten; ein schon erreichtes Ziel bleibt erreicht
-  statements.push([
-    `insert into daily (local_date, practice_ms, goal_ms) values ($1::date, $2, $3)
-     on conflict (local_date) do update set practice_ms = daily.practice_ms + excluded.practice_ms,
-       goal_ms = case when daily.practice_ms >= daily.goal_ms then daily.goal_ms else excluded.goal_ms end`,
-    [round.localDate, round.durationMs, goalMsOf(progress.settings)],
-  ]);
+  statements.push(practiceTime(round.localDate, round.durationMs, progress.settings));
 
   const unlockedNext =
     round.completed &&
@@ -250,13 +254,13 @@ export async function getStats(today: string): Promise<StatsSummary> {
       group by r.local_date order by r.local_date`,
     [since],
   );
-  const history = historyRows.map((r) => ({
-    date: String(r.d),
-    attempts: Number(r.n),
-    correct: Number(r.c),
-    avgMs: Number(r.t),
-    practiceMs: daily.practiceMs.get(String(r.d)) ?? 0,
-  }));
+  // Auch Tage, an denen nur Songs geübt wurden
+  const byDay = new Map(historyRows.map((r) => [String(r.d), r]));
+  const days = new Set([...byDay.keys(), ...[...daily.practiceMs].filter(([d, ms]) => d >= since && ms > 0).map(([d]) => d)]);
+  const history = [...days].sort().map((date) => {
+    const r = byDay.get(date);
+    return { date, attempts: Number(r?.n ?? 0), correct: Number(r?.c ?? 0), avgMs: Number(r?.t ?? 0), practiceMs: daily.practiceMs.get(date) ?? 0 };
+  });
   const [{ n: rounds }] = await q("select count(*)::int as n from rounds");
 
   const weakest = noteStats
