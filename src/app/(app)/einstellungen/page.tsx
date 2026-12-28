@@ -3,11 +3,9 @@
 import Link from "next/link";
 import { useApp } from "@/components/AppProvider";
 import { IconBack } from "@/components/Icons";
+import { MidiSettings } from "@/components/MidiSettings";
+import { Switch } from "@/components/Switch";
 import type { Theme } from "@/lib/types";
-
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <button type="button" role="switch" aria-checked={checked} aria-label={label} className="switch" onClick={() => onChange(!checked)} />;
-}
 
 const THEMES: { value: Theme; label: string }[] = [
   { value: "system", label: "System" },
@@ -73,6 +71,8 @@ export default function SettingsPage() {
           </div>
         </div>
       </div>
+
+      <MidiSettings appSound={settings.sound} />
 
       <h2 className="section-title">Darstellung</h2>
       <div className="glass settings-list">

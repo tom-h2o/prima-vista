@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import { useApp, type SubmitOutcome } from "./AppProvider";
 import { Keyboard, type KeyMark } from "./Keyboard";
 import { Staff, type NoteState } from "./Staff";
-import { IconCheck, IconClose, IconMute, IconRotate, IconSound } from "./Icons";
+import { useMidi } from "./useMidi";
+import { IconCheck, IconClose, IconKeyboard, IconMute, IconRotate, IconSound } from "./Icons";
 import { NotePicker } from "@/lib/adaptive";
-import { inputBus, type NoteInput } from "@/lib/input";
+import { inputBus, type InputSource, type NoteInput } from "@/lib/input";
 import { FIXED_COUNT, getLevel, keyboardRange, MAX_LEVEL, TIMED_SECONDS, UNLOCK_THRESHOLD, type NoteItem } from "@/lib/levels";
 import { noteName, staffPosition } from "@/lib/notes";
 import { localDateString } from "@/lib/dates";
@@ -24,6 +25,7 @@ type Phase = "ready" | "running" | "saving" | "done";
 interface Feedback {
   correct: boolean;
   pressed: number;
+  source: InputSource;
 }
 
 interface Summary {
@@ -34,6 +36,7 @@ interface Summary {
 export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
   const router = useRouter();
   const { state, settings, updateSettings, submitRound } = useApp();
+  const midi = useMidi();
   const level = getLevel(levelId);
   const range = useMemo(() => keyboardRange(level), [level]);
   const span = useMemo(() => {
@@ -131,7 +134,7 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
     showNext();
   };
 
-  // Antworten über den InputBus (Bildschirm-Tastatur, später MIDI)
+  // Antworten über den InputBus (Bildschirm-Tastatur oder Keyboard über MIDI)
   useEffect(() => {
     if (phase !== "running") return;
     return inputBus.subscribe((input: NoteInput) => {
@@ -145,7 +148,7 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
       answers.current.push({ clef: item.clef, midi: item.midi, pressed: input.midi, correct, timeMs });
       setAnsweredCount(answers.current.length);
       if (correct) setCorrectCount((c) => c + 1);
-      setFeedback({ correct, pressed: input.midi });
+      setFeedback({ correct, pressed: input.midi, source: input.source });
 
       const roundOver = mode === "count" && answers.current.length >= FIXED_COUNT;
       later(() => (roundOver ? void finish(true, true) : showNext()), correct ? CORRECT_DELAY : WRONG_DELAY);
@@ -195,6 +198,12 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
         </button>
         <div className="glass info">
           <span className="label">Level {level.id}</span>
+          {(midi.status === "connected" || midi.status === "waiting") && (
+            <span className="midi-chip" role="status" data-status={midi.status}>
+              <IconKeyboard />
+              {midi.status === "connected" ? <span className="sr-only">Keyboard verbunden</span> : "Keyboard getrennt"}
+            </span>
+          )}
           {mode === "count" ? (
             <>
               <div className="progress" aria-hidden>
@@ -239,6 +248,8 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
               <div className="feedback-wrong" data-testid="wrong-feedback">
                 Richtig ist
                 <strong>{current ? noteName(current.midi) : ""}</strong>
+                {/* Auf dem echten Keyboard sieht man nicht, in welcher Oktave man gelandet ist */}
+                {feedback.source === "midi" && <span className="played">Gespielt: {noteName(feedback.pressed)}</span>}
               </div>
             )}
           </div>
