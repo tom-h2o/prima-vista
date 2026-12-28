@@ -14,6 +14,7 @@ Persönliche Web-App zum Training des Notenlesens am Klavier – Schwerpunkt Bas
 - Tagesziel (Standard 5 Minuten) und Serie; ein geändertes Ziel gilt ab heute, frühere Tage behalten ihres. Pausen zählen höchstens 30 Sekunden als Übungszeit
 - Ohne Verbindung merkt sich das Gerät Runden und geänderte Einstellungen und überträgt sie später; jede Runde zählt nur einmal
 - Ein App-Passwort, Fortschritt in Postgres (Neon) – auf allen Geräten gleich
+- **Songs:** Klaviernoten als PDF oder MusicXML hochladen und in einstellbarem Tempo (25–150 %) abspielen lassen
 - Hell- und Dunkelmodus (folgt dem System oder von Hand), Startanimation mit Bassschlüssel
 
 ## Level
@@ -32,6 +33,15 @@ Persönliche Web-App zum Training des Notenlesens am Klavier – Schwerpunkt Bas
 | 10 | beide | alles gemischt | C bis c''' |
 
 Die Tastatur zeigt jeweils den Ausschnitt vom c unterhalb des tiefsten bis zum h oberhalb des höchsten Tons des Levels. Ein kleiner Punkt markiert c'.
+
+## Songs
+
+- **Hochladen:** PDF oder MusicXML (`.musicxml`, `.xml`, `.mxl`) mit Klaviernoten auf zwei Systemen. Den Titel vergibt der Nutzer. MusicXML liest die App selbst. PDFs zerlegt sie in Notenzeilen und lässt sie seitenweise von der Claude-API lesen (Kosten je Seite, höchstens 20 Seiten).
+- **Prüfen:** Original und erkannte Noten nebeneinander. Takte, deren Notenwerte nicht aufgehen, und schlecht lesbare Zeilen sind markiert. Tonhöhe und Länge einzelner Noten lassen sich ändern, Noten löschen.
+- **Abspielen:** Marke läuft mit, Zeilen wechseln von selbst, Wiederholungen und Sprünge wie notiert, Hände einzeln stumm, Schleife, ein Takt Vorzählen, Start bei jedem angetippten Takt. Tempo und Hände merkt sich die App je Song.
+- **Speicher:** Noten als MusicXML in der Datenbank, das Original-PDF privat in Vercel Blob. MusicXML-Dateien werden nicht zusätzlich als Original abgelegt.
+
+Nicht enthalten: Handyfotos, MIDI-Dateien, Liedtext, durchlaufendes Metronom.
 
 ## Lokal starten
 
@@ -53,7 +63,9 @@ Ohne `DATABASE_URL` speichert die App lokal in einer eingebetteten Postgres-Date
    - `DATABASE_URL` – Neon-Verbindungszeichenfolge
    - `APP_PASSWORD` – das App-Passwort
    - optional `AUTH_SECRET` – beliebige lange Zeichenfolge; zusätzliches Geheimnis für das Anmelde-Cookie
-4. Deployen. Die Tabellen legt die App beim ersten Aufruf selbst an.
+   - für Songs aus PDF: `ANTHROPIC_API_KEY` und `ANTHROPIC_MODEL` (Modell-ID aus der Anthropic-Dokumentation)
+4. Für Songs aus PDF unter *Storage* einen **privaten** Blob-Speicher anlegen und mit dem Projekt verbinden.
+5. Deployen. Die Tabellen legt die App beim ersten Aufruf selbst an.
 
 Ein neues Passwort meldet alle Geräte ab.
 
@@ -75,7 +87,7 @@ npm test
 npm run e2e
 ```
 
-`npm test` prüft Notennamen, Positionen, Level, adaptive Auswahl, Serie und die Datenbanklogik. `npm run e2e` baut die App und spielt mit Playwright komplette Abläufe durch (Login, Runden, Freischalten, Zeitmodus, Statistik, Einstellungen, Hochformat-Hinweis, Manifest, Verbindungsabbrüche).
+`npm test` prüft Notennamen, Positionen, Level, adaptive Auswahl, Serie, die Datenbanklogik und das Lesen, Abspielen und Ändern von Songs. `npm run e2e` baut die App und spielt mit Playwright komplette Abläufe durch (Login, Runden, Freischalten, Zeitmodus, Statistik, Einstellungen, Hochformat-Hinweis, Manifest, Verbindungsabbrüche, Songs). Die Claude-API ersetzt dabei ein kleiner Testserver.
 
 ## Aufbau
 
@@ -85,11 +97,14 @@ npm run e2e
 - `src/lib/practiceClock.ts` – Übungszeit ohne lange Pausen
 - `src/lib/roundQueue.ts` – Warteschlange für noch nicht übertragene Runden
 - `src/lib/audio.ts` – Web Audio mit Klavier-Samples
+- `src/lib/songs/` – MusicXML lesen und ändern, Abspielplan, Player, Notenzeilen im PDF finden, Erkennung in MusicXML umsetzen
 - `src/lib/server/` – Datenbank (Neon oder PGlite) und Abfragen
 - `src/proxy.ts`, `src/lib/auth.ts` – Passwortschutz
+- `src/components/songs/` – Song-Liste, Hochladen, Player, Prüfansicht
 - `src/components/` – Notensystem (SVG), Tastatur, Übung, Startanimation
 
 ## Nachweise
 
 - Notenschlüssel und Notenköpfe: Bravura © Steinberg Media Technologies, SIL Open Font License 1.1 (als SVG-Pfade in `src/lib/glyphs.ts`, erzeugt mit `scripts/extract-glyphs.mjs`)
 - Klavier-Samples: Salamander Grand Piano (Alexander Holm, CC BY 3.0) über das npm-Paket `tonejs-instrument-piano-mp3`, gekürzt auf 2,6 s
+- Notenbild der Songs: OpenSheetMusicDisplay (BSD-3-Clause); PDF-Anzeige: PDF.js (Apache 2.0)

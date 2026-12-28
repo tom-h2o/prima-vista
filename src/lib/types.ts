@@ -1,4 +1,5 @@
 import type { Clef } from "./notes";
+import type { SystemRange } from "./songs/transcript";
 
 export type Mode = "count" | "timed";
 export type Theme = "system" | "light" | "dark";
@@ -73,4 +74,39 @@ export interface StatsSummary {
   rounds: number;
   streak: number;
   bestStreak: number;
+}
+
+/* ---------- Songs ---------- */
+
+export interface SongSettings {
+  /** Tempo in Prozent des Originals */
+  tempo: number;
+  rh: boolean;
+  lh: boolean;
+}
+export const DEFAULT_SONG_SETTINGS: SongSettings = { tempo: 100, rh: true, lh: true };
+export const MIN_TEMPO = 25;
+export const MAX_TEMPO = 150;
+export const clampTempo = (v: number) => Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(v)));
+
+export interface SongInfo {
+  id: number;
+  title: string;
+  composer: string | null;
+  source: "musicxml" | "pdf";
+  createdAt: string;
+  settings: SongSettings;
+}
+export interface Song extends SongInfo {
+  /** Noten als MusicXML */
+  xml: string;
+  /** Bei PDFs: welche Takte wo im Original stehen */
+  systems: SystemRange[];
+  hasFile: boolean;
+}
+export interface SongList {
+  songs: SongInfo[];
+  /** Was für die PDF-Erkennung noch eingerichtet werden muss */
+  pdfMissing: string[];
+  upload: "blob" | "local" | "missing";
 }

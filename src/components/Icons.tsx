@@ -48,3 +48,30 @@ export const IconRotate = ({ className }: P) => (
     <path d="M8 30a16 16 0 0018 12M26 42l-3-3.5M26 42l-4 1.5" />
   </svg>
 );
+export const IconPlay = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden fill="currentColor"><path d="M8 5.2v13.6a1 1 0 001.5.86l11-6.8a1 1 0 000-1.72l-11-6.8A1 1 0 008 5.2z" /></svg>
+);
+export const IconPause = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden fill="currentColor"><rect x="6" y="5" width="4.2" height="14" rx="1.2" /><rect x="13.8" y="5" width="4.2" height="14" rx="1.2" /></svg>
+);
+export const IconToStart = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}><path d="M6 5v14M19 6v12l-9-6z" /></svg>
+);
+export const IconLoop = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}><path d="M4 12V10.5A3.5 3.5 0 017.5 7H19M16 4l3 3-3 3M20 12v1.500A3.5 3.5 0 0116.5 17H5M8 20l-3-3 3-3" /></svg>
+);
+export const IconPlus = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}><path d="M12 5v14M5 12h14" /></svg>
+);
+export const IconSong = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}><path d="M9 17.500V5.500l11-2v12" /><circle cx="6.5" cy="17.5" r="2.5" /><circle cx="17.5" cy="15.5" r="2.5" /></svg>
+);
+export const IconPencil = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}><path d="M4 20l1-4.500L16 4.500a2 2 0 013 0l.5.5a2 2 0 010 3L8.5 19z" /></svg>
+);
+export const IconTrash = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}><path d="M5 7h14M10 7V4.500h4V7M7 7l1 13h8l1-13M10.5 11v5M13.5 11v5" /></svg>
+);
+export const IconUndo = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}><path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 010 11h-3" /></svg>
+);

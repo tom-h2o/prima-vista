@@ -7,7 +7,7 @@ import { useApp } from "@/components/AppProvider";
 import { LoadError } from "@/components/LoadError";
 import { ClefMark } from "@/components/Splash";
 import { Staff } from "@/components/Staff";
-import { IconChart, IconFlame, IconGear, IconLock } from "@/components/Icons";
+import { IconChart, IconFlame, IconGear, IconLock, IconSong } from "@/components/Icons";
 import { LEVELS, FIXED_COUNT, TIMED_SECONDS } from "@/lib/levels";
 import type { Mode } from "@/lib/types";
 
@@ -70,6 +70,10 @@ export default function Home() {
           Prima Vista
         </h1>
         <div className="topbar-actions">
+          <Link href="/songs" className="glass-button">
+            <IconSong />
+            Songs
+          </Link>
           <Link href="/statistik" className="glass-button glass-button--icon" aria-label="Statistik">
             <IconChart />
           </Link>
