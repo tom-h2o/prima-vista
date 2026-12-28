@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useApp } from "./AppProvider";
+import { useApp, type SubmitOutcome } from "./AppProvider";
 import { Keyboard, type KeyMark } from "./Keyboard";
 import { Staff, type NoteState } from "./Staff";
 import { IconCheck, IconClose, IconMute, IconRotate, IconSound } from "./Icons";
@@ -12,7 +12,8 @@ import { FIXED_COUNT, getLevel, keyboardRange, MAX_LEVEL, TIMED_SECONDS, UNLOCK_
 import { noteName, staffPosition } from "@/lib/notes";
 import { localDateString } from "@/lib/dates";
 import { piano } from "@/lib/audio";
-import type { Answer, Mode, RoundResult } from "@/lib/types";
+import { PracticeClock } from "@/lib/practiceClock";
+import type { Answer, Mode } from "@/lib/types";
 
 const CORRECT_DELAY = 220;
 const WRONG_DELAY = 1500;
@@ -27,8 +28,7 @@ interface Feedback {
 
 interface Summary {
   answers: Answer[];
-  durationMs: number;
-  result: RoundResult | null;
+  outcome: SubmitOutcome;
 }
 
 export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
@@ -54,14 +54,14 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
   const answers = useRef<Answer[]>([]);
   const shownAt = useRef(0);
   const startedAt = useRef(0);
+  const clock = useRef<PracticeClock | null>(null);
   const locked = useRef(true);
   const timers = useRef<number[]>([]);
-  const finished = useRef(false);
+  const finished = useRef(true); // true, solange keine Runde läuft
 
   const later = (fn: () => void, ms: number) => {
     timers.current.push(window.setTimeout(fn, ms));
   };
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   const showNext = useCallback(() => {
     if (!picker.current) return;
@@ -70,20 +70,25 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
     setFeedback(null);
     setTurn((t) => t + 1);
     shownAt.current = performance.now();
+    clock.current?.tick(shownAt.current);
     locked.current = false;
   }, []);
 
+  /** Beendet und speichert die Runde. Ohne `showResults` läuft das Speichern im Hintergrund weiter. */
   const finish = useCallback(
-    async (completed: boolean) => {
+    async (roundOver: boolean, showResults: boolean) => {
       if (finished.current) return;
       finished.current = true;
       locked.current = true;
       timers.current.forEach(clearTimeout);
-      const durationMs = mode === "timed" && completed ? TIMED_SECONDS * 1000 : Math.round(performance.now() - startedAt.current);
       const list = answers.current;
+      // Wer nach der letzten Note sofort schließt, hat die Runde trotzdem geschafft
+      const completed = roundOver || (mode === "count" && list.length >= FIXED_COUNT);
       if (!completed && list.length === 0) return;
-      setPhase("saving");
-      const result = await submitRound({
+      const activeMs = Math.round(clock.current?.tick(performance.now()) ?? 0);
+      const durationMs = mode === "timed" && completed ? TIMED_SECONDS * 1000 : activeMs;
+      if (showResults) setPhase("saving");
+      const outcome = await submitRound({
         mode,
         level: levelId,
         durationMs,
@@ -91,10 +96,24 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
         localDate: localDateString(),
         answers: list,
       });
-      setSummary({ answers: list, durationMs, result });
+      if (!showResults) return;
+      setSummary({ answers: list, outcome });
       setPhase("done");
     },
     [levelId, mode, submitRound],
+  );
+
+  // Verlassen über Zurück-Taste oder Wischgeste: angefangene Runde speichern
+  const finishRef = useRef(finish);
+  useEffect(() => {
+    finishRef.current = finish;
+  }, [finish]);
+  useEffect(
+    () => () => {
+      timers.current.forEach(clearTimeout);
+      void finishRef.current(false, false);
+    },
+    [],
   );
 
   const start = () => {
@@ -107,6 +126,7 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
     setSummary(null);
     setRemainingMs(TIMED_SECONDS * 1000);
     startedAt.current = performance.now();
+    clock.current = new PracticeClock(startedAt.current);
     setPhase("running");
     showNext();
   };
@@ -120,6 +140,7 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
       const item = picker.current.current;
       const correct = input.midi === item.midi;
       const timeMs = Math.min(MAX_ANSWER_MS, Math.round(input.at - shownAt.current));
+      clock.current?.tick(input.at);
       picker.current.record(correct, timeMs);
       answers.current.push({ clef: item.clef, midi: item.midi, pressed: input.midi, correct, timeMs });
       setAnsweredCount(answers.current.length);
@@ -127,7 +148,7 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
       setFeedback({ correct, pressed: input.midi });
 
       const roundOver = mode === "count" && answers.current.length >= FIXED_COUNT;
-      later(() => (roundOver ? void finish(true) : showNext()), correct ? CORRECT_DELAY : WRONG_DELAY);
+      later(() => (roundOver ? void finish(true, true) : showNext()), correct ? CORRECT_DELAY : WRONG_DELAY);
     });
   }, [phase, mode, finish, showNext]);
 
@@ -139,14 +160,14 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
       setRemainingMs(Math.max(0, left));
       if (left <= 0) {
         window.clearInterval(id);
-        void finish(true);
+        void finish(true, true);
       }
     }, 100);
     return () => window.clearInterval(id);
   }, [phase, mode, finish]);
 
-  const close = async () => {
-    if (phase === "running") await finish(false);
+  const close = () => {
+    void finish(false, false);
     router.push("/");
   };
 
@@ -300,7 +321,8 @@ function Results({
   const avg = total ? summary.answers.reduce((s, a) => s + a.timeMs, 0) / total / 1000 : 0;
   const mistakes = summary.answers.filter((a) => !a.correct);
   const unique = Array.from(new Map(mistakes.map((m) => [`${m.clef}:${m.midi}`, m])).values()).slice(0, 8);
-  const result = summary.result;
+  const { outcome } = summary;
+  const result = outcome.status === "saved" ? outcome.result : null;
   const record = records[String(levelId)];
 
   return (
@@ -322,7 +344,7 @@ function Results({
             </div>
             {result?.unlockedNext ? (
               <div className="note-banner note-banner--good">Level {levelId + 1} ist freigeschaltet!</div>
-            ) : pct < UNLOCK_THRESHOLD * 100 && levelId < MAX_LEVEL ? (
+            ) : pct < UNLOCK_THRESHOLD * 100 && levelId < MAX_LEVEL && !nextUnlocked ? (
               <div className="note-banner note-banner--hint">Mit {Math.round(UNLOCK_THRESHOLD * 100)} % öffnet sich das nächste Level.</div>
             ) : null}
           </>
@@ -348,7 +370,8 @@ function Results({
             )}
           </>
         )}
-        {!result && <div className="note-banner note-banner--hint">Offline gespeichert – wird später übertragen.</div>}
+        {outcome.status === "queued" && <div className="note-banner note-banner--hint">Offline gespeichert – wird später übertragen.</div>}
+        {outcome.status === "rejected" && <div className="note-banner note-banner--hint">Diese Runde konnte nicht gespeichert werden.</div>}
         {unique.length > 0 && (
           <>
             <p style={{ marginTop: 14 }}>Daran arbeiten:</p>

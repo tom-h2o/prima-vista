@@ -272,6 +272,17 @@ a {
   margin: 26px 4px 10px;
 }
 
+.notice {
+  margin-bottom: 14px;
+  padding: 10px 16px;
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  font-size: 14px;
+}
+.load-error {
+  margin: 0 auto;
+}
+
 /* ---------- Startseite ---------- */
 
 .home-hero {
@@ -381,7 +392,7 @@ a {
 .level-card {
   position: relative;
   display: grid;
-  grid-template-columns: 58px 1fr;
+  grid-template-columns: 58px minmax(0, 1fr);
   gap: 4px 12px;
   align-items: center;
   padding: 12px 14px 12px 10px;
@@ -406,7 +417,13 @@ a {
   text-transform: uppercase;
   color: var(--accent);
 }
+.level-card:has(.lock, .badge) .level-num {
+  padding-right: 26px;
+}
 .level-card .level-title {
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  overflow-wrap: anywhere;
   font-family: var(--font-display);
   font-size: 16.5px;
   font-weight: 600;
@@ -657,6 +674,10 @@ a {
 .key--black:active {
   filter: brightness(1.6);
 }
+.key:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
 .key-label {
   font-size: clamp(10px, 1.5vw, 15px);
   font-weight: 650;
@@ -805,11 +826,11 @@ a {
   }
 }
 
-/* Hochformat: Hinweis zum Drehen (nur Übung, nur kleine Geräte) */
+/* Hochformat: Hinweis zum Drehen (nur Übung, nur kleine Geräte mit Touchscreen) */
 .rotate-hint {
   display: none;
 }
-@media (orientation: portrait) and (max-width: 820px) {
+@media (orientation: portrait) and (max-width: 820px) and (pointer: coarse) {
   .rotate-hint {
     position: fixed;
     inset: 0;

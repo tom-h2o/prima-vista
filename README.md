@@ -11,7 +11,8 @@ Persönliche Web-App zum Training des Notenlesens am Klavier – Schwerpunkt Bas
 - 10 Level, die sich nacheinander öffnen: Eine 20-Noten-Runde mit mindestens 90 % schaltet das nächste frei
 - Adaptives Üben: fehleranfällige und langsame Noten kommen häufiger, falsche Noten kehren nach drei Zügen zurück, bis sie sitzen, keine Note zweimal direkt hintereinander
 - Statistik: Trefferquote und Antwortzeit gesamt und pro Schlüssel, Verlauf der letzten 30 Tage, schwächste Noten, Rekorde
-- Tagesziel (Standard 5 Minuten) und Serie
+- Tagesziel (Standard 5 Minuten) und Serie; ein geändertes Ziel gilt ab heute, frühere Tage behalten ihres. Pausen zählen höchstens 30 Sekunden als Übungszeit
+- Ohne Verbindung merkt sich das Gerät Runden und geänderte Einstellungen und überträgt sie später; jede Runde zählt nur einmal
 - Ein App-Passwort, Fortschritt in Postgres (Neon) – auf allen Geräten gleich
 - Hell- und Dunkelmodus (folgt dem System oder von Hand), Startanimation mit Bassschlüssel
 
@@ -74,13 +75,15 @@ npm test
 npm run e2e
 ```
 
-`npm test` prüft Notennamen, Positionen, Level, adaptive Auswahl, Serie und die Datenbanklogik. `npm run e2e` baut die App und spielt mit Playwright komplette Abläufe durch (Login, Runden, Freischalten, Zeitmodus, Statistik, Einstellungen, Hochformat-Hinweis, Manifest).
+`npm test` prüft Notennamen, Positionen, Level, adaptive Auswahl, Serie und die Datenbanklogik. `npm run e2e` baut die App und spielt mit Playwright komplette Abläufe durch (Login, Runden, Freischalten, Zeitmodus, Statistik, Einstellungen, Hochformat-Hinweis, Manifest, Verbindungsabbrüche).
 
 ## Aufbau
 
 - `src/lib/notes.ts`, `levels.ts` – Noten (MIDI, deutsche Namen mit H), Level, Tastaturausschnitt
 - `src/lib/adaptive.ts` – gewichtete Auswahl, Wiederholung falscher Noten
 - `src/lib/input.ts` – austauschbare Eingabequellen; `connectMidi()` ist für Version 2 vorbereitet (Web MIDI in Chrome/Edge auf dem Mac)
+- `src/lib/practiceClock.ts` – Übungszeit ohne lange Pausen
+- `src/lib/roundQueue.ts` – Warteschlange für noch nicht übertragene Runden
 - `src/lib/audio.ts` – Web Audio mit Klavier-Samples
 - `src/lib/server/` – Datenbank (Neon oder PGlite) und Abfragen
 - `src/proxy.ts`, `src/lib/auth.ts` – Passwortschutz

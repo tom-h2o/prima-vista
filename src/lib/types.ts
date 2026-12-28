@@ -38,6 +38,8 @@ export interface Answer {
 }
 
 export interface RoundInput {
+  /** Eindeutige Kennung vom Gerät: Mehrfach gesendete Runden zählen nur einmal */
+  id?: string;
   mode: Mode;
   level: number;
   durationMs: number;

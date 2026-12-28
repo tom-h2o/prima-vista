@@ -15,7 +15,7 @@ interface Props {
   disabled?: boolean;
 }
 
-/** Klaviertastatur. Jede Berührung spielt den Ton und meldet die Taste an den InputBus. */
+/** Klaviertastatur. Jede Berührung (oder Enter/Leertaste) spielt den Ton und meldet die Taste an den InputBus. */
 export function Keyboard({ from, to, showNames, marks = {}, disabled = false }: Props) {
   const { whites, blacks } = useMemo(() => {
     const whites: number[] = [];
@@ -30,12 +30,24 @@ export function Keyboard({ from, to, showNames, marks = {}, disabled = false }: 
   const whiteW = 100 / whites.length;
   const blackW = whiteW * 0.6;
 
-  const press = (midi: number) => (e: React.PointerEvent) => {
-    e.preventDefault();
+  const play = (midi: number) => {
     piano.unlock();
     piano.play(midi);
     if (!disabled) inputBus.emit(midi, "screen");
   };
+  const handlers = (midi: number) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button !== 0) return; // nur Berührung und linke Maustaste
+      e.preventDefault();
+      play(midi);
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      if (!e.repeat) play(midi);
+    },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+  });
 
   return (
     <div className="keyboard" role="group" aria-label="Klaviertastatur" style={{ ["--white-count" as string]: whites.length }}>
@@ -46,8 +58,7 @@ export function Keyboard({ from, to, showNames, marks = {}, disabled = false }: 
           className={`key key--white ${marks[m] ? `key--${marks[m]}` : ""}`}
           data-midi={m}
           aria-label={noteName(m)}
-          onPointerDown={press(m)}
-          onContextMenu={(e) => e.preventDefault()}
+          {...handlers(m)}
         >
           {(showNames || marks[m] === "reveal") && <span className="key-label">{noteName(m)}</span>}
           {m === 60 && <span className="key-dot" aria-hidden />}
@@ -61,8 +72,7 @@ export function Keyboard({ from, to, showNames, marks = {}, disabled = false }: 
           data-midi={midi}
           aria-label={noteName(midi)}
           style={{ left: `${left * whiteW - blackW / 2}%`, width: `${blackW}%` }}
-          onPointerDown={press(midi)}
-          onContextMenu={(e) => e.preventDefault()}
+          {...handlers(midi)}
         />
       ))}
     </div>
