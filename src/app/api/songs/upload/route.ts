@@ -10,12 +10,16 @@ const bad = (error: string, status = 400) => NextResponse.json({ error }, { stat
 export async function POST(request: Request) {
   if (storageMode() !== "blob") return bad("Es ist kein Blob-Speicher eingerichtet.");
   const body = (await request.json().catch(() => null)) as HandleUploadPresignedBody | null;
-  if (!body) return bad("Ungültig");
+  // Rückmeldungen nach dem Hochladen („blob.upload-completed“) nutzt die App nicht
+  if (body?.type !== "blob.generate-presigned-url") return bad("Ungültig");
   try {
     return NextResponse.json(
       await handleUploadPresigned({
         request,
         body,
+        // Prüft nur Rückmeldungen, die oben schon abgelehnt sind. Die Bibliothek bricht ohne Wert trotzdem ab,
+        // und Vercel setzt BLOB_WEBHOOK_PUBLIC_KEY nicht bei jeder Verbindung.
+        webhookPublicKey: "unbenutzt",
         getSignedToken: async (pathname) => {
           if (!isFileKey(pathname)) throw new Error("Ungültiger Dateiname");
           const token = await issueSignedToken({
