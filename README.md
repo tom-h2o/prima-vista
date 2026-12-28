@@ -5,7 +5,7 @@ Persönliche Web-App zum Training des Notenlesens am Klavier – Schwerpunkt Bas
 ## Funktionen (Version 1)
 
 - Einzelne Noten im Bass- und Violinschlüssel, mit und ohne Hilfslinien
-- Antwort über eine Bildschirm-Tastatur; es zählt die exakte Taste inklusive Oktave
+- Antwort über die Bildschirm-Tastatur oder ein echtes Keyboard (MIDI); es zählt die exakte Taste inklusive Oktave
 - Ton beim Tippen (Klavier-Samples), Stummschalter in der Übung und in den Einstellungen
 - Zwei Modi: **20 Noten** (Trefferquote und Antwortzeit) und **60 Sekunden** (richtige Noten, Rekord pro Level)
 - 10 Level, die sich nacheinander öffnen: Eine 20-Noten-Runde mit mindestens 90 % schaltet das nächste frei
@@ -93,7 +93,7 @@ npm run e2e
 
 - `src/lib/notes.ts`, `levels.ts` – Noten (MIDI, deutsche Namen mit H), Level, Tastaturausschnitt
 - `src/lib/adaptive.ts` – gewichtete Auswahl, Wiederholung falscher Noten
-- `src/lib/input.ts` – austauschbare Eingabequellen; `connectMidi()` ist für Version 2 vorbereitet (Web MIDI in Chrome/Edge auf dem Mac)
+- `src/lib/input.ts`, `midi.ts` – Eingabequellen: Bildschirm-Tastatur und Keyboard über Web MIDI (Chrome/Edge am Computer, Einstellung pro Gerät)
 - `src/lib/practiceClock.ts` – Übungszeit ohne lange Pausen
 - `src/lib/roundQueue.ts` – Warteschlange für noch nicht übertragene Runden
 - `src/lib/audio.ts` – Web Audio mit Klavier-Samples

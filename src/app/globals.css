@@ -556,6 +556,29 @@ a {
   background: var(--accent-2);
   transition: width 0.25s linear;
 }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.midi-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--good);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.midi-chip[data-status="waiting"] {
+  color: var(--bad);
+}
+.midi-chip svg {
+  width: 20px;
+  height: 20px;
+}
 .practice-bar .count {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -612,6 +635,10 @@ a {
   font-family: var(--font-display);
   font-size: 30px;
   color: var(--ink);
+}
+.feedback-wrong .played {
+  display: block;
+  font-size: 14px;
 }
 @keyframes pop {
   from {

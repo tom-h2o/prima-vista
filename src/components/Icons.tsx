@@ -75,3 +75,9 @@ export const IconTrash = ({ className }: P) => (
 export const IconUndo = ({ className }: P) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}><path d="M8 5L4 9l4 4M4 9h10a5.5 5.5 0 010 11h-3" /></svg>
 );
+export const IconKeyboard = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}>
+    <rect x="3" y="6" width="18" height="12" rx="2" />
+    <path d="M9 18v-5M15 18v-5M7.5 6v7h3V6M13.5 6v7h3V6" />
+  </svg>
+);

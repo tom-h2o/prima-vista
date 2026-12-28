@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { localDateString } from "@/lib/dates";
 import { piano } from "@/lib/audio";
+import { midiKeyboard } from "@/lib/midi";
 import { dequeue, enqueue, newRoundId, readQueue, type QueuedRound } from "@/lib/roundQueue";
 import { DEFAULT_SETTINGS, type AppState, type RoundInput, type RoundResult, type Settings } from "@/lib/types";
 
@@ -185,6 +186,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setPending(readLocal<Partial<Settings>>(SETTINGS_KEY, {}));
     void refresh();
     void piano.preload();
+    void midiKeyboard.restore();
     const unlock = () => piano.unlock();
     document.addEventListener("pointerdown", unlock, { once: true });
     const onVisible = () => document.visibilityState === "visible" && void refresh();
