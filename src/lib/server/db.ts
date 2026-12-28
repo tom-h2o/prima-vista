@@ -57,6 +57,18 @@ create table if not exists progress (
   settings jsonb not null default '{}'::jsonb
 );
 insert into progress (id) values (1) on conflict (id) do nothing;
+create table if not exists songs (
+  id bigserial primary key,
+  created_at timestamptz not null default now(),
+  title text not null,
+  composer text,
+  source text not null,
+  xml text not null,
+  systems jsonb not null default '[]'::jsonb,
+  file_key text,
+  file_name text,
+  settings jsonb not null default '{}'::jsonb
+);
 update daily set goal_ms = 60000 * coalesce((select (settings->>'dailyGoalMinutes')::int from progress where id = 1), 5)
   where goal_ms is null;
 `;

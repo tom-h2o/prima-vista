@@ -19,6 +19,14 @@ export default defineConfig({
     command: `npx next start -p ${PORT}`,
     port: PORT,
     reuseExistingServer: false,
-    env: { APP_PASSWORD: "test-passwort", PGLITE_DIR: "memory" },
+    env: {
+      APP_PASSWORD: "test-passwort",
+      PGLITE_DIR: "memory",
+      SONG_FILES_DIR: "test-results/songs",
+      // Die Tests starten hier einen Ersatz für die Claude-API
+      ANTHROPIC_BASE_URL: "http://127.0.0.1:3299",
+      ANTHROPIC_API_KEY: "test",
+      ANTHROPIC_MODEL: "test-modell",
+    },
   },
 });

@@ -76,15 +76,100 @@ class PianoAudio {
     void this.preload();
   }
 
+  /** Sample, das am nächsten an der Tonhöhe liegt */
+  private nearest(midi: number): number | null {
+    let best: number | null = null;
+    for (const m of this.buffers.keys()) {
+      if (best === null || Math.abs(m - midi) < Math.abs(best - midi) || (Math.abs(m - midi) === Math.abs(best - midi) && m < best)) best = m;
+    }
+    return best;
+  }
+
+  /* ---------- Songs: Töne mit festem Beginn und fester Länge ---------- */
+
+  private hands: Record<"rh" | "lh", GainNode> | null = null;
+
+  /** Uhr der Tonausgabe in Sekunden */
+  now(): number {
+    return this.ensureContext()?.currentTime ?? 0;
+  }
+
+  /** Eigener Weg für Songs: jede Hand einzeln regelbar, viele Töne zugleich ohne Übersteuern */
+  private handBus(ctx: AudioContext) {
+    if (!this.hands) {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -14;
+      comp.ratio.value = 4;
+      comp.connect(this.master!);
+      const make = () => {
+        const g = ctx.createGain();
+        g.connect(comp);
+        return g;
+      };
+      this.hands = { rh: make(), lh: make() };
+    }
+    return this.hands;
+  }
+
+  setHand(hand: "rh" | "lh", on: boolean): void {
+    const ctx = this.ensureContext();
+    if (ctx) this.handBus(ctx)[hand].gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.02);
+  }
+
+  note(midi: number, when: number, dur: number, hand: "rh" | "lh"): { when: number; stop: () => void } {
+    const ctx = this.ensureContext();
+    const best = this.nearest(midi);
+    if (!ctx || best === null) return { when, stop: () => {} };
+    const src = ctx.createBufferSource();
+    src.buffer = this.buffers.get(best)!;
+    src.playbackRate.value = Math.pow(2, (midi - best) / 12);
+    const gain = ctx.createGain();
+    const end = when + Math.max(0.08, dur);
+    gain.gain.setValueAtTime(0.7, when);
+    gain.gain.setTargetAtTime(0, end, 0.12);
+    src.connect(gain).connect(this.handBus(ctx)[hand]);
+    src.start(when);
+    src.stop(end + 0.8);
+    return { when, stop: () => this.cut(ctx, src, gain, when) };
+  }
+
+  click(when: number, strong: boolean): { when: number; stop: () => void } {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.master) return { when, stop: () => {} };
+    const osc = ctx.createOscillator();
+    osc.frequency.value = strong ? 1600 : 1100;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(strong ? 0.35 : 0.22, when);
+    gain.gain.exponentialRampToValueAtTime(0.001, when + 0.06);
+    osc.connect(gain).connect(this.master);
+    osc.start(when);
+    osc.stop(when + 0.08);
+    return { when, stop: () => this.cut(ctx, osc, gain, when) };
+  }
+
+  /** Bricht einen Ton ab, ohne dass es knackt. */
+  private cut(ctx: AudioContext, src: AudioScheduledSourceNode, gain: GainNode, when: number) {
+    const now = ctx.currentTime;
+    try {
+      gain.gain.cancelScheduledValues(now);
+      if (when > now) {
+        gain.disconnect();
+        src.stop();
+      } else {
+        gain.gain.setTargetAtTime(0, now, 0.03);
+        src.stop(now + 0.2);
+      }
+    } catch {
+      /* schon verklungen */
+    }
+  }
+
   play(midi: number): void {
     if (this.muted) return;
     const ctx = this.ensureContext();
     if (!ctx || !this.master) return;
     if (ctx.state !== "running") void ctx.resume();
-    let best: number | null = null;
-    for (const m of this.buffers.keys()) {
-      if (best === null || Math.abs(m - midi) < Math.abs(best - midi) || (Math.abs(m - midi) === Math.abs(best - midi) && m < best)) best = m;
-    }
+    const best = this.nearest(midi);
     if (best === null) {
       this.synth(ctx, midi);
       return;
