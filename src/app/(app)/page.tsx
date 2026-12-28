@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
+import { LoadError } from "@/components/LoadError";
 import { ClefMark } from "@/components/Splash";
 import { Staff } from "@/components/Staff";
 import { IconChart, IconFlame, IconGear, IconLock } from "@/components/Icons";
@@ -37,7 +38,7 @@ function GoalRing({ value, goal }: { value: number; goal: number }) {
 const MODE_KEY = "pv-mode";
 
 export default function Home() {
-  const { state, settings } = useApp();
+  const { state, settings, loadFailed } = useApp();
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("count");
 
@@ -78,60 +79,71 @@ export default function Home() {
         </div>
       </header>
 
-      <section className="glass home-hero" aria-label="Tagesziel">
-        <GoalRing value={todayMs} goal={goalMs} />
-        <div className="hero-text">
-          <h2>{done ? "Tagesziel erreicht" : "Tagesziel"}</h2>
-          <p>
-            {minutes} von {settings.dailyGoalMinutes} Min. geübt
-            {!done && todayMs > 0 ? ` – noch ${Math.max(1, Math.ceil((goalMs - todayMs) / 60000))} Min.` : ""}
-          </p>
-        </div>
-        <div className={`streak ${streak === 0 ? "streak--off" : ""}`} title="Tage in Folge mit erreichtem Tagesziel">
-          <IconFlame />
-          {streak} {streak === 1 ? "Tag" : "Tage"}
-        </div>
-      </section>
+      {!state && loadFailed ? (
+        <LoadError />
+      ) : (
+        <>
+          {loadFailed && (
+            <div className="notice" role="status">
+              Keine Verbindung – du siehst den zuletzt geladenen Stand.
+            </div>
+          )}
+          <section className="glass home-hero" aria-label="Tagesziel">
+            <GoalRing value={todayMs} goal={goalMs} />
+            <div className="hero-text">
+              <h2>{done ? "Tagesziel erreicht" : "Tagesziel"}</h2>
+              <p>
+                {minutes} von {settings.dailyGoalMinutes} Min. geübt
+                {!done && todayMs > 0 ? ` – noch ${Math.max(1, Math.ceil((goalMs - todayMs) / 60000))} Min.` : ""}
+              </p>
+            </div>
+            <div className={`streak ${streak === 0 ? "streak--off" : ""}`} title="Tage in Folge mit erreichtem Tagesziel">
+              <IconFlame />
+              {streak} {streak === 1 ? "Tag" : "Tage"}
+            </div>
+          </section>
 
-      <div className="mode-row">
-        <h2 className="section-title">Level</h2>
-        <div className="glass segmented" role="group" aria-label="Modus">
-          <button type="button" aria-pressed={mode === "count"} onClick={() => chooseMode("count")}>
-            {FIXED_COUNT} Noten
-          </button>
-          <button type="button" aria-pressed={mode === "timed"} onClick={() => chooseMode("timed")}>
-            {TIMED_SECONDS} Sekunden
-          </button>
-        </div>
-      </div>
+          <div className="mode-row">
+            <h2 className="section-title">Level</h2>
+            <div className="glass segmented" role="group" aria-label="Modus">
+              <button type="button" aria-pressed={mode === "count"} onClick={() => chooseMode("count")}>
+                {FIXED_COUNT} Noten
+              </button>
+              <button type="button" aria-pressed={mode === "timed"} onClick={() => chooseMode("timed")}>
+                {TIMED_SECONDS} Sekunden
+              </button>
+            </div>
+          </div>
 
-      <div className="levels">
-        {LEVELS.map((level) => {
-          const locked = level.id > unlocked;
-          const sample = level.items[Math.floor(level.items.length / 2)];
-          const record = state?.records[String(level.id)];
-          return (
-            <button
-              key={level.id}
-              type="button"
-              className={`glass level-card ${locked ? "level-card--locked" : ""} ${level.id === unlocked ? "level-card--current" : ""}`}
-              disabled={locked}
-              aria-label={`Level ${level.id}: ${level.title}${locked ? " (gesperrt)" : ""}`}
-              onClick={() => router.push(`/ueben?level=${level.id}&modus=${mode === "count" ? "anzahl" : "zeit"}`)}
-            >
-              <Staff className="level-staff" clef={sample.clef} midi={sample.midi} compact />
-              <span className="level-num">Level {level.id} · {level.clefLabel}</span>
-              <span className="level-title">{level.title}</span>
-              <span className="level-meta">{level.range}</span>
-              {locked ? (
-                <IconLock className="lock" />
-              ) : mode === "timed" && record ? (
-                <span className="badge" title="Rekord">{record} ★</span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
+          <div className="levels">
+            {LEVELS.map((level) => {
+              const locked = level.id > unlocked;
+              const sample = level.items[Math.floor(level.items.length / 2)];
+              const record = state?.records[String(level.id)];
+              return (
+                <button
+                  key={level.id}
+                  type="button"
+                  className={`glass level-card ${locked ? "level-card--locked" : ""} ${level.id === unlocked ? "level-card--current" : ""}`}
+                  disabled={locked}
+                  aria-label={`Level ${level.id}: ${level.title}${locked ? " (gesperrt)" : ""}`}
+                  onClick={() => router.push(`/ueben?level=${level.id}&modus=${mode === "count" ? "anzahl" : "zeit"}`)}
+                >
+                  <Staff className="level-staff" clef={sample.clef} midi={sample.midi} compact />
+                  <span className="level-num">Level {level.id} · {level.clefLabel}</span>
+                  <span className="level-title">{level.title}</span>
+                  <span className="level-meta">{level.range}</span>
+                  {locked ? (
+                    <IconLock className="lock" />
+                  ) : mode === "timed" && record ? (
+                    <span className="badge" title="Rekord">{record} ★</span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </>
+      )}
     </main>
   );
 }

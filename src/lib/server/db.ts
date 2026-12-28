@@ -4,7 +4,12 @@ import "server-only";
 // Alle Abfragen casten Zahlen und Datumswerte explizit, damit beide Treiber gleiche Typen liefern.
 
 type Row = Record<string, unknown>;
-export type Query = (text: string, params?: unknown[]) => Promise<Row[]>;
+export type Statement = [text: string, params: unknown[]];
+export interface Query {
+  (text: string, params?: unknown[]): Promise<Row[]>;
+  /** Führt alle Anweisungen in einer Transaktion aus: entweder alle oder keine. */
+  atomic(statements: Statement[]): Promise<void>;
+}
 
 const SCHEMA = `
 create table if not exists rounds (
@@ -18,6 +23,8 @@ create table if not exists rounds (
   duration_ms int not null,
   completed boolean not null
 );
+alter table rounds add column if not exists client_id text;
+create unique index if not exists rounds_client_idx on rounds(client_id);
 create table if not exists answers (
   id bigserial primary key,
   round_id bigint not null references rounds(id) on delete cascade,
@@ -42,6 +49,7 @@ create table if not exists daily (
   local_date date primary key,
   practice_ms bigint not null default 0
 );
+alter table daily add column if not exists goal_ms bigint;
 create table if not exists progress (
   id int primary key,
   unlocked_level int not null default 1,
@@ -49,6 +57,8 @@ create table if not exists progress (
   settings jsonb not null default '{}'::jsonb
 );
 insert into progress (id) values (1) on conflict (id) do nothing;
+update daily set goal_ms = 60000 * coalesce((select (settings->>'dailyGoalMinutes')::int from progress where id = 1), 5)
+  where goal_ms is null;
 `;
 
 async function create(): Promise<Query> {
@@ -58,7 +68,11 @@ async function create(): Promise<Query> {
   if (url) {
     const { neon } = await import("@neondatabase/serverless");
     const sql = neon(url);
-    query = async (text, params = []) => (await sql.query(text, params)) as Row[];
+    query = Object.assign(async (text: string, params: unknown[] = []) => (await sql.query(text, params)) as Row[], {
+      atomic: async (statements: Statement[]) => {
+        await sql.transaction(statements.map(([text, params]) => sql.query(text, params)));
+      },
+    });
     exec = async (script) => {
       for (const stmt of script.split(";").map((s) => s.trim()).filter(Boolean)) await sql.query(stmt);
     };
@@ -68,7 +82,13 @@ async function create(): Promise<Query> {
     if (dir !== "memory") (await import("node:fs")).mkdirSync(dir, { recursive: true });
     const db = dir === "memory" ? new PGlite() : new PGlite(dir);
     await db.waitReady;
-    query = async (text, params = []) => (await db.query<Row>(text, params)).rows;
+    query = Object.assign(async (text: string, params: unknown[] = []) => (await db.query<Row>(text, params)).rows, {
+      atomic: async (statements: Statement[]) => {
+        await db.transaction(async (tx) => {
+          for (const [text, params] of statements) await tx.query(text, params);
+        });
+      },
+    });
     exec = async (script) => {
       await db.exec(script);
     };

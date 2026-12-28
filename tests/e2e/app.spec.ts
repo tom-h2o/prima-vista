@@ -1,35 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-
-async function login(page: Page) {
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel("Passwort").fill("test-passwort");
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL(/:\d+\/$/);
-  await expect(page.getByRole("region", { name: "Tagesziel" })).toBeVisible();
-}
-
-const stage = (page: Page) => page.locator(".stage .staff");
-
-async function currentNote(page: Page): Promise<number> {
-  return Number(await stage(page).getAttribute("data-midi"));
-}
-
-async function press(page: Page, midi: number) {
-  await page.locator(`.keyboard [data-midi="${midi}"]`).dispatchEvent("pointerdown");
-}
-
-/** Beantwortet die aktuelle Note und wartet auf die nächste. */
-async function answer(page: Page, correct: boolean) {
-  const midi = await currentNote(page);
-  const before = await stage(page).getAttribute("data-midi");
-  await press(page, correct ? midi : midi + 2);
-  return { midi, before };
-}
-
-async function waitForNext(page: Page, before: string | null) {
-  await expect(stage(page)).not.toHaveAttribute("data-midi", before ?? "");
-}
+import { expect, test } from "@playwright/test";
+import { answer, login, waitForNext } from "./helpers";
 
 test("falsches Passwort wird abgelehnt", async ({ page }) => {
   await page.goto("/login");

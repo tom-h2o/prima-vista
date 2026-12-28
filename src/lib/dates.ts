@@ -16,22 +16,21 @@ export function addDays(date: string, delta: number): string {
  * Serie: Anzahl aufeinanderfolgender Tage mit erreichtem Tagesziel.
  * Ist das Ziel heute noch nicht erreicht, zählt die Serie bis gestern weiter.
  */
-export function computeStreak(daily: Map<string, number>, today: string, goalMs: number): number {
-  let day = (daily.get(today) ?? 0) >= goalMs ? today : addDays(today, -1);
+export function computeStreak(reached: Set<string>, today: string): number {
+  let day = reached.has(today) ? today : addDays(today, -1);
   let streak = 0;
-  while ((daily.get(day) ?? 0) >= goalMs) {
+  while (reached.has(day)) {
     streak++;
     day = addDays(day, -1);
   }
   return streak;
 }
 
-export function bestStreak(daily: Map<string, number>, goalMs: number): number {
-  const days = [...daily.entries()].filter(([, ms]) => ms >= goalMs).map(([d]) => d).sort();
+export function bestStreak(reached: Set<string>): number {
   let best = 0;
   let run = 0;
   let prev: string | null = null;
-  for (const d of days) {
+  for (const d of [...reached].sort()) {
     run = prev && addDays(prev, 1) === d ? run + 1 : 1;
     best = Math.max(best, run);
     prev = d;

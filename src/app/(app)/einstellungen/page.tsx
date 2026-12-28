@@ -16,7 +16,7 @@ const THEMES: { value: Theme; label: string }[] = [
 ];
 
 export default function SettingsPage() {
-  const { settings, updateSettings } = useApp();
+  const { settings, settingsUnsynced, updateSettings } = useApp();
   const goal = settings.dailyGoalMinutes;
 
   const logout = async () => {
@@ -32,6 +32,12 @@ export default function SettingsPage() {
         </Link>
         <h1>Einstellungen</h1>
       </header>
+
+      {settingsUnsynced && (
+        <div className="notice" role="status">
+          Änderungen werden gespeichert, sobald wieder eine Verbindung besteht.
+        </div>
+      )}
 
       <h2 className="section-title">Üben</h2>
       <div className="glass settings-list">

@@ -9,7 +9,7 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "next build && playwright test --trace off",
-    "assets": "node scripts/build-assets.mjs"
+    "assets": "node scripts/make-icons.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.17",

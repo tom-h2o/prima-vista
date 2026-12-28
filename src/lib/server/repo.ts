@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "./db";
+import { db, type Statement } from "./db";
 import { updateStat } from "../adaptive";
 import { computeStreak, bestStreak, addDays } from "../dates";
 import { getLevel, itemKey, MAX_LEVEL, UNLOCK_THRESHOLD, FIXED_COUNT } from "../levels";
@@ -60,11 +60,22 @@ async function getNoteStats(): Promise<NoteStat[]> {
   }));
 }
 
-async function getDaily(): Promise<Map<string, number>> {
-  const q = await db();
-  const rows = await q("select local_date::text as d, practice_ms::float8 as ms from daily");
-  return new Map(rows.map((r) => [String(r.d), Number(r.ms)]));
+interface Daily {
+  practiceMs: Map<string, number>;
+  /** Tage, an denen das damals gültige Tagesziel erreicht wurde */
+  reached: Set<string>;
 }
+
+async function getDaily(): Promise<Daily> {
+  const q = await db();
+  const rows = await q("select local_date::text as d, practice_ms::float8 as ms, goal_ms::float8 as goal from daily");
+  return {
+    practiceMs: new Map(rows.map((r) => [String(r.d), Number(r.ms)])),
+    reached: new Set(rows.filter((r) => r.goal != null && Number(r.ms) >= Number(r.goal)).map((r) => String(r.d))),
+  };
+}
+
+const goalMsOf = (settings: Settings) => settings.dailyGoalMinutes * 60_000;
 
 export function isValidDate(s: unknown): s is string {
   return typeof s === "string" && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -72,29 +83,35 @@ export function isValidDate(s: unknown): s is string {
 
 export async function getState(today: string): Promise<AppState> {
   const [progress, noteStats, daily] = await Promise.all([getProgress(), getNoteStats(), getDaily()]);
-  const goalMs = progress.settings.dailyGoalMinutes * 60_000;
   return {
     settings: progress.settings,
     unlockedLevel: progress.unlockedLevel,
     records: progress.records,
     noteStats,
-    todayMs: daily.get(today) ?? 0,
-    streak: computeStreak(daily, today, goalMs),
+    todayMs: daily.practiceMs.get(today) ?? 0,
+    streak: computeStreak(daily.reached, today),
   };
 }
 
-export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
-  const current = (await getProgress()).settings;
-  const next: Settings = { ...current };
+/** Speichert nur die geänderten Werte. Ein neues Tagesziel gilt ab `today`; frühere Tage behalten ihr Ziel. */
+export async function saveSettings(patch: Partial<Settings>, today?: string): Promise<Settings> {
+  const next: Partial<Settings> = {};
   if (typeof patch.showNoteNames === "boolean") next.showNoteNames = patch.showNoteNames;
   if (typeof patch.sound === "boolean") next.sound = patch.sound;
   if (typeof patch.dailyGoalMinutes === "number" && Number.isFinite(patch.dailyGoalMinutes)) {
     next.dailyGoalMinutes = Math.min(120, Math.max(1, Math.round(patch.dailyGoalMinutes)));
   }
   if (patch.theme === "system" || patch.theme === "light" || patch.theme === "dark") next.theme = patch.theme;
-  const q = await db();
-  await q("update progress set settings = $1::jsonb where id = 1", [JSON.stringify(next)]);
-  return next;
+  const statements: Statement[] = [["update progress set settings = settings || $1::jsonb where id = 1", [JSON.stringify(next)]]];
+  if (next.dailyGoalMinutes !== undefined && today) {
+    // Ein heute schon erreichtes Ziel bleibt erreicht
+    statements.push([
+      "update daily set goal_ms = $1 where local_date = $2::date and (goal_ms is null or practice_ms < goal_ms)",
+      [next.dailyGoalMinutes * 60_000, today],
+    ]);
+  }
+  await (await db()).atomic(statements);
+  return (await getProgress()).settings;
 }
 
 export function validateRound(body: unknown): RoundInput | null {
@@ -104,6 +121,7 @@ export function validateRound(body: unknown): RoundInput | null {
   const level = Number(r.level);
   if (!Number.isInteger(level) || level < 1 || level > MAX_LEVEL) return null;
   if (!isValidDate(r.localDate)) return null;
+  if (r.id !== undefined && (typeof r.id !== "string" || !/^[\w-]{8,64}$/.test(r.id))) return null;
   if (!Array.isArray(r.answers) || r.answers.length > 1000) return null;
   const durationMs = Math.round(Number(r.durationMs));
   if (!Number.isFinite(durationMs) || durationMs < 0 || durationMs > 3 * 3600_000) return null;
@@ -120,77 +138,90 @@ export function validateRound(body: unknown): RoundInput | null {
     if (!Number.isFinite(timeMs) || timeMs < 0) return null;
     answers.push({ clef: clef as Clef, midi, pressed, correct: pressed === midi, timeMs: Math.min(timeMs, 600_000) });
   }
-  return { mode: r.mode, level, durationMs, completed: r.completed === true, localDate: r.localDate, answers };
+  return { id: r.id, mode: r.mode, level, durationMs, completed: r.completed === true, localDate: r.localDate, answers };
 }
 
-export async function saveRound(round: RoundInput): Promise<RoundResult & { state: AppState }> {
+const isDuplicate = (e: unknown) => (e as { code?: string } | null)?.code === "23505"; // unique_violation
+
+/**
+ * Speichert eine Runde vollständig oder gar nicht. Wird dieselbe Runde (gleiche Kennung) noch einmal
+ * gesendet, bleibt alles beim Alten. `today` bestimmt den Tag des zurückgegebenen Stands, denn
+ * nachgesendete Runden können von einem früheren Tag sein.
+ */
+export async function saveRound(round: RoundInput, today: string = round.localDate): Promise<RoundResult & { state: AppState }> {
   const q = await db();
+  const clientId = round.id ?? crypto.randomUUID();
+  const [progress, noteStats] = await Promise.all([getProgress(), getNoteStats()]);
   const correctCount = round.answers.filter((a) => a.correct).length;
-  const [inserted] = await q(
-    `insert into rounds (local_date, mode, level, note_count, correct_count, duration_ms, completed)
-     values ($1::date, $2, $3, $4, $5, $6, $7) returning id::text as id`,
-    [round.localDate, round.mode, round.level, round.answers.length, correctCount, round.durationMs, round.completed],
-  );
-  const roundId = String(inserted.id);
+  const previousRecord = progress.records[String(round.level)] ?? null;
+
+  const statements: Statement[] = [
+    [
+      `insert into rounds (client_id, local_date, mode, level, note_count, correct_count, duration_ms, completed)
+       values ($1, $2::date, $3, $4, $5, $6, $7, $8)`,
+      [clientId, round.localDate, round.mode, round.level, round.answers.length, correctCount, round.durationMs, round.completed],
+    ],
+  ];
 
   if (round.answers.length > 0) {
     const values: string[] = [];
-    const params: unknown[] = [];
+    const params: unknown[] = [clientId];
     round.answers.forEach((a, i) => {
-      const o = i * 6;
-      values.push(`($${o + 1}::bigint, $${o + 2}, $${o + 3}, $${o + 4}, $${o + 5}, $${o + 6})`);
-      params.push(roundId, a.clef, a.midi, a.pressed, a.correct, a.timeMs);
+      const o = i * 5 + 1;
+      values.push(`((select id from rounds where client_id = $1), $${o + 1}, $${o + 2}, $${o + 3}, $${o + 4}, $${o + 5})`);
+      params.push(a.clef, a.midi, a.pressed, a.correct, a.timeMs);
     });
-    await q(`insert into answers (round_id, clef, note, pressed, correct, time_ms) values ${values.join(",")}`, params);
+    statements.push([`insert into answers (round_id, clef, note, pressed, correct, time_ms) values ${values.join(",")}`, params]);
 
     // Notenstatistik fortschreiben
-    const stats = new Map((await getNoteStats()).map((s) => [`${s.clef}:${s.midi}`, s]));
+    const stats = new Map(noteStats.map((s) => [itemKey(s), s]));
     const touched = new Map<string, NoteStat>();
     for (const a of round.answers) {
-      const key = `${a.clef}:${a.midi}`;
-      const next = updateStat(touched.get(key) ?? stats.get(key), a, a.correct, a.timeMs);
-      touched.set(key, next);
+      const key = itemKey(a);
+      touched.set(key, updateStat(touched.get(key) ?? stats.get(key), a, a.correct, a.timeMs));
     }
     for (const s of touched.values()) {
-      await q(
+      statements.push([
         `insert into note_stats (clef, note, attempts, correct, total_time_ms, error_avg, time_avg)
          values ($1, $2, $3, $4, $5, $6, $7)
          on conflict (clef, note) do update set attempts = excluded.attempts, correct = excluded.correct,
            total_time_ms = excluded.total_time_ms, error_avg = excluded.error_avg, time_avg = excluded.time_avg`,
         [s.clef, s.midi, s.attempts, s.correct, Math.round(s.totalTimeMs), s.errorAvg, s.timeAvg],
-      );
+      ]);
     }
   }
 
-  await q(
-    `insert into daily (local_date, practice_ms) values ($1::date, $2)
-     on conflict (local_date) do update set practice_ms = daily.practice_ms + excluded.practice_ms`,
-    [round.localDate, round.durationMs],
-  );
+  // Das Tagesziel wird pro Tag festgehalten; ein schon erreichtes Ziel bleibt erreicht
+  statements.push([
+    `insert into daily (local_date, practice_ms, goal_ms) values ($1::date, $2, $3)
+     on conflict (local_date) do update set practice_ms = daily.practice_ms + excluded.practice_ms,
+       goal_ms = case when daily.practice_ms >= daily.goal_ms then daily.goal_ms else excluded.goal_ms end`,
+    [round.localDate, round.durationMs, goalMsOf(progress.settings)],
+  ]);
 
-  const progress = await getProgress();
-  let unlockedNext = false;
-  let newRecord = false;
-  const previousRecord = progress.records[String(round.level)] ?? null;
-
-  if (
+  const unlockedNext =
     round.completed &&
     round.mode === "count" &&
     round.answers.length >= FIXED_COUNT &&
     correctCount / round.answers.length >= UNLOCK_THRESHOLD &&
     round.level === progress.unlockedLevel &&
-    round.level < MAX_LEVEL
-  ) {
-    unlockedNext = true;
-    await q("update progress set unlocked_level = $1 where id = 1 and unlocked_level < $1", [round.level + 1]);
+    round.level < MAX_LEVEL;
+  if (unlockedNext) {
+    statements.push(["update progress set unlocked_level = $1 where id = 1 and unlocked_level < $1", [round.level + 1]]);
   }
-  if (round.completed && round.mode === "timed" && correctCount > 0 && (previousRecord === null || correctCount > previousRecord)) {
-    newRecord = true;
+  const newRecord = round.completed && round.mode === "timed" && correctCount > 0 && (previousRecord === null || correctCount > previousRecord);
+  if (newRecord) {
     const records = { ...progress.records, [String(round.level)]: correctCount };
-    await q("update progress set records = $1::jsonb where id = 1", [JSON.stringify(records)]);
+    statements.push(["update progress set records = $1::jsonb where id = 1", [JSON.stringify(records)]]);
   }
 
-  return { unlockedNext, newRecord, previousRecord, state: await getState(round.localDate) };
+  try {
+    await q.atomic(statements);
+  } catch (e) {
+    if (!isDuplicate(e)) throw e;
+    return { unlockedNext: false, newRecord: false, previousRecord, state: await getState(today) };
+  }
+  return { unlockedNext, newRecord, previousRecord, state: await getState(today) };
 }
 
 export async function getStats(today: string): Promise<StatsSummary> {
@@ -224,7 +255,7 @@ export async function getStats(today: string): Promise<StatsSummary> {
     attempts: Number(r.n),
     correct: Number(r.c),
     avgMs: Number(r.t),
-    practiceMs: daily.get(String(r.d)) ?? 0,
+    practiceMs: daily.practiceMs.get(String(r.d)) ?? 0,
   }));
   const [{ n: rounds }] = await q("select count(*)::int as n from rounds");
 
@@ -233,7 +264,6 @@ export async function getStats(today: string): Promise<StatsSummary> {
     .sort((a, b) => b.errorAvg * 4 + b.timeAvg / 1000 - (a.errorAvg * 4 + a.timeAvg / 1000))
     .slice(0, 8);
 
-  const goalMs = progress.settings.dailyGoalMinutes * 60_000;
   return {
     total: { attempts: totalAttempts, correct: totalCorrect, avgMs: totalAttempts ? totalTime / totalAttempts : null },
     byClef,
@@ -241,7 +271,7 @@ export async function getStats(today: string): Promise<StatsSummary> {
     weakest,
     records: progress.records,
     rounds: Number(rounds),
-    streak: computeStreak(daily, today, goalMs),
-    bestStreak: bestStreak(daily, goalMs),
+    streak: computeStreak(daily.reached, today),
+    bestStreak: bestStreak(daily.reached),
   };
 }
