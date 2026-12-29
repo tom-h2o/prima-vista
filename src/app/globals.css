@@ -1337,6 +1337,18 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
+.export-list {
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.export-list .setting {
+  padding-inline: 0;
+}
+.export-list button {
+  flex: none;
+}
 .song-form {
   display: flex;
   flex-direction: column;

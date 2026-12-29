@@ -6,13 +6,15 @@ import type { PageResult, SystemRange } from "./transcript";
 
 const OFFLINE = "Keine Verbindung zum Server.";
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response;
+async function request(path: string, init?: RequestInit): Promise<Response> {
   try {
-    res = await appFetch(path, { cache: "no-store", ...init });
+    return await appFetch(path, { cache: "no-store", ...init });
   } catch (e) {
     throw new Error(e instanceof AccessError ? ACCESS_TEXT[e.reason] : OFFLINE);
   }
+}
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await request(path, init);
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(body?.error ?? "Das hat nicht geklappt. Bitte noch einmal versuchen.");
   if (body === null) throw new Error("Die Verbindung wurde unterbrochen.");
@@ -27,6 +29,15 @@ export const createSong = (s: { title: string; composer: string; source: "musicx
   send<Song>("/api/songs", "POST", s);
 export const patchSong = (id: number, p: { title?: string; composer?: string; xml?: string; settings?: SongSettings }) => send<{ ok: true }>(`/api/songs/${id}`, "PATCH", p);
 export const deleteSong = (id: number) => call<{ ok: true }>(`/api/songs/${id}`, { method: "DELETE" });
+
+/** Das hochgeladene PDF */
+export async function getOriginal(id: number): Promise<Blob> {
+  const res = await request(`/api/songs/${id}/file`);
+  if (!res.ok) throw new Error("Das Original konnte nicht geladen werden.");
+  return res.blob().catch(() => {
+    throw new Error("Die Verbindung wurde unterbrochen.");
+  });
+}
 
 export async function uploadOriginal(file: File, mode: SongList["upload"]): Promise<string> {
   const key = `songs/${crypto.randomUUID()}.pdf`;

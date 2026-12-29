@@ -15,7 +15,11 @@ export default defineConfig({
     baseURL: `http://localhost:${PORT}`,
     ...devices["iPhone 13 landscape"],
     browserName: "chromium",
-    launchOptions: existsSync(localChromium) && !process.env.CI ? { executablePath: localChromium } : {},
+    launchOptions: {
+      ...(existsSync(localChromium) && !process.env.CI ? { executablePath: localChromium } : {}),
+      // Ohne UTF-8 verlieren Downloads mit Umlauten ihren Namen
+      env: { ...process.env, LC_ALL: "C.UTF-8" },
+    },
   },
   webServer: [
     {

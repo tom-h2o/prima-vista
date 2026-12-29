@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { fakeAnthropic, type FakeApi, type FakeReply } from "../fake-anthropic";
 import { attrs, bar, doc } from "../unit/songs/fixture";
@@ -178,6 +179,12 @@ test.describe("PDF", () => {
     await expect(page.getByText("Alle Takte gehen auf")).toBeVisible();
     await page.getByRole("link", { name: "Fertig" }).click();
     await expect(page.locator(".tempo-value")).toContainText("90 BPM");
+
+    // Das hochgeladene PDF kommt unverändert wieder heraus
+    await page.getByRole("button", { name: "Noten exportieren" }).click();
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Original-PDF exportieren" }).click()]);
+    expect(file.suggestedFilename()).toBe("Aus PDF (Original).pdf");
+    expect((await readFile((await file.path())!)).equals(pdf)).toBe(true);
   });
 
   test("nach einem Fehler werden fertige Seiten nicht noch einmal gelesen", async ({ page }) => {
