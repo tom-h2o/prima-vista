@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/AppProvider";
-import { IconBack, IconLoop, IconPause, IconPencil, IconPlay, IconStop, IconToStart } from "@/components/Icons";
+import { IconBack, IconExport, IconLoop, IconPause, IconPencil, IconPlay, IconStop, IconToStart } from "@/components/Icons";
 import { useMidi } from "@/components/useMidi";
 import { KEY_RANGES } from "@/lib/midi";
 import { deleteSong, patchSong } from "@/lib/songs/api";
 import { parseScore } from "@/lib/songs/score";
 import { parseXml } from "@/lib/songs/xml";
 import { clampTempo, MAX_TEMPO, MIN_TEMPO, type Song, type SongSettings, type SongSpot } from "@/lib/types";
+import { ExportDialog } from "./ExportDialog";
 import { PracticeMarks, PracticeResult, PracticeStrip } from "./PlayAlongParts";
 import { PlayMarker } from "./PlayMarker";
 import { ScoreView } from "./ScoreView";
@@ -29,7 +30,12 @@ export function PlayerScreen({ song }: { song: Song }) {
   const [loop, setLoop] = useState<Loop>(null);
   /** Schleife wird gerade gewählt: "from" = erster Takt fehlt noch, Zahl = erster Takt steht fest */
   const [choosing, setChoosing] = useState<"from" | number | null>(null);
-  const [editing, setEditing] = useState(false);
+  const [dialog, setDialog] = useState<"edit" | "export" | null>(null);
+  const open = (d: typeof dialog) => {
+    player.pause();
+    practice.quit();
+    setDialog(d);
+  };
   const [error, setError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"listen" | "play">("listen");
@@ -154,7 +160,10 @@ export function PlayerScreen({ song }: { song: Song }) {
             Mitspielen
           </button>
         </div>
-        <button type="button" className="glass-button glass-button--icon" aria-label="Song bearbeiten" onClick={() => { player.pause(); practice.quit(); setEditing(true); }}>
+        <button type="button" className="glass-button glass-button--icon" aria-label="Noten exportieren" onClick={() => open("export")}>
+          <IconExport />
+        </button>
+        <button type="button" className="glass-button glass-button--icon" aria-label="Song bearbeiten" onClick={() => open("edit")}>
           <IconPencil />
         </button>
       </header>
@@ -258,7 +267,9 @@ export function PlayerScreen({ song }: { song: Song }) {
         />
       )}
 
-      {editing && (
+      {dialog === "export" && <ExportDialog songId={song.id} doc={doc} names={names} hasFile={song.hasFile} onClose={() => setDialog(null)} />}
+
+      {dialog === "edit" && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="Song bearbeiten">
           <form
             className="glass card song-form"
@@ -266,7 +277,7 @@ export function PlayerScreen({ song }: { song: Song }) {
               e.preventDefault();
               try {
                 await patchSong(song.id, names);
-                setEditing(false);
+                setDialog(null);
                 setError(null);
               } catch (err) {
                 setError((err as Error).message);
@@ -294,7 +305,7 @@ export function PlayerScreen({ song }: { song: Song }) {
               >
                 Löschen
               </button>
-              <button type="button" className="glass-button" onClick={() => setEditing(false)}>Schließen</button>
+              <button type="button" className="glass-button" onClick={() => setDialog(null)}>Schließen</button>
             </div>
           </form>
         </div>

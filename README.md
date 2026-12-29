@@ -39,6 +39,7 @@ Die Tastatur zeigt jeweils den Ausschnitt vom c unterhalb des tiefsten bis zum h
 - **Hochladen:** PDF oder MusicXML (`.musicxml`, `.xml`, `.mxl`) mit Klaviernoten auf zwei Systemen. Den Titel vergibt der Nutzer. MusicXML liest die App selbst. PDFs zerlegt sie in Notenzeilen und lässt sie seitenweise von der Claude-API lesen (Kosten je Seite, höchstens 20 Seiten).
 - **Prüfen:** Original und erkannte Noten nebeneinander. Takte, deren Notenwerte nicht aufgehen, und schlecht lesbare Zeilen sind markiert. Tonhöhe und Länge einzelner Noten lassen sich ändern, Noten löschen.
 - **Abspielen:** Marke läuft mit, Zeilen wechseln von selbst, Wiederholungen und Sprünge wie notiert, Hände einzeln stumm, Schleife, ein Takt Vorzählen, Start bei jedem angetippten Takt. Tempo und Hände merkt sich die App je Song.
+- **Exportieren:** neu gesetztes PDF (A4) mit allen Korrekturen, MusicXML zum Weiterbearbeiten und das hochgeladene Original. Handy und Tablet öffnen das Teilen-Menü, sonst startet ein Download.
 - **Speicher:** Noten als MusicXML in der Datenbank, das Original-PDF privat in Vercel Blob. MusicXML-Dateien werden nicht zusätzlich als Original abgelegt.
 - **Mitspielen** (mit Keyboard über MIDI): Die App wartet, bis die richtigen Tasten gedrückt sind, und bewertet keinen Rhythmus. Nach zwei falschen Tönen oder fünf Sekunden zeigt sie die Notennamen. Mit einer Hand begleitet sie auf Wunsch die andere. Am Ende stehen die Takte, die gehakt haben; ein Tipp macht sie zur Schleife. Gespeichert werden letztes und bestes Ergebnis ganzer Durchgänge je Hand, die Zeit zählt zum Tagesziel.
 
@@ -95,7 +96,7 @@ npm test
 npm run e2e
 ```
 
-`npm test` prüft Notennamen, Positionen, Level, adaptive Auswahl, Serie, die Datenbanklogik und das Lesen, Abspielen und Ändern von Songs. `npm run e2e` baut die App und spielt mit Playwright komplette Abläufe durch (Login, Runden, Freischalten, Zeitmodus, Statistik, Einstellungen, Hochformat-Hinweis, Manifest, Verbindungsabbrüche, Keyboard, Songs, Mitspielen). Die Claude-API und die Pforte ersetzen dabei kleine Testserver.
+`npm test` prüft Notennamen, Positionen, Level, adaptive Auswahl, Serie, die Datenbanklogik und das Lesen, Abspielen und Ändern von Songs. `npm run e2e` baut die App und spielt mit Playwright komplette Abläufe durch (Login, Runden, Freischalten, Zeitmodus, Statistik, Einstellungen, Hochformat-Hinweis, Manifest, Verbindungsabbrüche, Keyboard, Songs, Mitspielen, Export). Die Claude-API und die Pforte ersetzen dabei kleine Testserver.
 
 ## Aufbau
 
@@ -105,7 +106,7 @@ npm run e2e
 - `src/lib/practiceClock.ts` – Übungszeit ohne lange Pausen
 - `src/lib/roundQueue.ts` – Warteschlange für noch nicht übertragene Runden
 - `src/lib/audio.ts` – Web Audio mit Klavier-Samples
-- `src/lib/songs/` – MusicXML lesen und ändern, Abspielplan, Player, Mitspielen (`practice.ts`), Notenzeilen im PDF finden, Erkennung in MusicXML umsetzen
+- `src/lib/songs/` – MusicXML lesen und ändern, Abspielplan, Player, Mitspielen (`practice.ts`), Notenzeilen im PDF finden, Erkennung in MusicXML umsetzen, Export (`export.ts`, `engrave.ts`)
 - `src/lib/server/` – Datenbank (Neon oder PGlite) und Abfragen
 - `src/lib/server/access.ts`, `src/lib/access.ts`, `src/lib/pforte.ts` – Zugang über die Pforte
 - `src/components/songs/` – Song-Liste, Hochladen, Player, Mitspielen, Prüfansicht
@@ -115,4 +116,4 @@ npm run e2e
 
 - Notenschlüssel und Notenköpfe: Bravura © Steinberg Media Technologies, SIL Open Font License 1.1 (als SVG-Pfade in `src/lib/glyphs.ts`, erzeugt mit `scripts/extract-glyphs.mjs`)
 - Klavier-Samples: Salamander Grand Piano (Alexander Holm, CC BY 3.0) über das npm-Paket `tonejs-instrument-piano-mp3`, gekürzt auf 2,6 s
-- Notenbild der Songs: OpenSheetMusicDisplay (BSD-3-Clause); PDF-Anzeige: PDF.js (Apache 2.0)
+- Notenbild der Songs: OpenSheetMusicDisplay (BSD-3-Clause); PDF-Anzeige: PDF.js (Apache 2.0); PDF-Export: jsPDF und svg2pdf.js (MIT) mit der Schrift Liberation Sans (GPL v2 mit Ausnahme für eingebettete Schriften)

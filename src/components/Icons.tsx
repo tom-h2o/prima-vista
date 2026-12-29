@@ -66,6 +66,9 @@ export const IconPlus = ({ className }: P) => (
 export const IconSong = ({ className }: P) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}><path d="M9 17.500V5.500l11-2v12" /><circle cx="6.5" cy="17.5" r="2.5" /><circle cx="17.5" cy="15.5" r="2.5" /></svg>
 );
+export const IconExport = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}><path d="M12 15V4M8 7.500l4-4 4 4M7 11H5v9h14v-9h-2" /></svg>
+);
 export const IconPencil = ({ className }: P) => (
   <svg viewBox="0 0 24 24" className={className} aria-hidden {...base}><path d="M4 20l1-4.500L16 4.500a2 2 0 013 0l.5.5a2 2 0 010 3L8.5 19z" /></svg>
 );
