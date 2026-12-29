@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { answer, currentNote, getState, getStats, login, play, press, queueLength, round, start, waitForNext } from "./helpers";
+import { answer, currentNote, getState, getStats, login, play, press, queueLength, round, start, waitForNext, origin } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await login(page);
@@ -57,7 +57,7 @@ test("Abbrechen zeigt kein Ergebnis", async ({ page }) => {
 
 test("der 90-%-Hinweis fehlt, wenn das nächste Level schon offen ist", async ({ page }) => {
   const answers = Array.from({ length: 20 }, () => ({ clef: "treble", midi: 64, pressed: 64, timeMs: 900 }));
-  await page.request.post("/api/rounds", { data: round({ completed: true, answers }) });
+  await page.request.post("/api/rounds", { headers: origin(page), data: round({ completed: true, answers }) });
   await start(page);
   await play(page, 20, 3);
   await expect(page.getByTestId("result-score")).toHaveText("17 / 20");

@@ -7,6 +7,7 @@ import { Keyboard, type KeyMark } from "./Keyboard";
 import { Staff, type NoteState } from "./Staff";
 import { useMidi } from "./useMidi";
 import { IconCheck, IconClose, IconKeyboard, IconMute, IconRotate, IconSound } from "./Icons";
+import { useAccess } from "@/lib/access";
 import { NotePicker } from "@/lib/adaptive";
 import { inputBus, type InputSource, type NoteInput } from "@/lib/input";
 import { FIXED_COUNT, getLevel, keyboardRange, MAX_LEVEL, TIMED_SECONDS, UNLOCK_THRESHOLD, type NoteItem } from "@/lib/levels";
@@ -334,6 +335,7 @@ function Results({
   const unique = Array.from(new Map(mistakes.map((m) => [`${m.clef}:${m.midi}`, m])).values()).slice(0, 8);
   const { outcome } = summary;
   const result = outcome.status === "saved" ? outcome.result : null;
+  const signedOut = useAccess() === "signed-out";
   const record = records[String(levelId)];
 
   return (
@@ -381,7 +383,7 @@ function Results({
             )}
           </>
         )}
-        {outcome.status === "queued" && <div className="note-banner note-banner--hint">Offline gespeichert – wird später übertragen.</div>}
+        {outcome.status === "queued" && <div className="note-banner note-banner--hint">{signedOut ? "Auf diesem Gerät gespeichert – wird nach dem Anmelden übertragen." : "Offline gespeichert – wird später übertragen."}</div>}
         {outcome.status === "rejected" && <div className="note-banner note-banner--hint">Diese Runde konnte nicht gespeichert werden.</div>}
         {unique.length > 0 && (
           <>

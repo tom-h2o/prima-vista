@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/songs/upload/route";
 
 const KEY = "songs/11111111-2222-4333-8444-555555555555.pdf";
-const post = (body: unknown) => POST(new Request("http://localhost/api/songs/upload", { method: "POST", body: JSON.stringify(body) }));
+const post = (body: unknown) => POST(new Request("http://localhost/api/songs/upload", { method: "POST", headers: { origin: "http://localhost" }, body: JSON.stringify(body) }));
 const ask = (pathname: string) => ({ type: "blob.generate-presigned-url", payload: { pathname, multipart: false, clientPayload: null } });
 
 /** Ersatz für die Blob-Schnittstelle, die Upload-Erlaubnisse ausstellt */
@@ -28,6 +28,7 @@ beforeEach(async () => {
   vi.stubEnv("BLOB_READ_WRITE_TOKEN", "vercel_blob_rw_abc_test");
   vi.stubEnv("BLOB_WEBHOOK_PUBLIC_KEY", undefined);
   vi.stubEnv("BLOB_STORE_ID", undefined);
+  vi.stubEnv("PFORTE_TEST_USER", '{"id":"dev","name":"Test","role":"admin"}');
 });
 afterEach(() => {
   vi.unstubAllEnvs();

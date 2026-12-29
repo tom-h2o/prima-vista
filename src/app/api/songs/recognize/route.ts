@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { guarded } from "@/lib/server/access";
 import { recognizePage, RecognitionError, type Hint, type SystemImage } from "@/lib/server/recognize";
 
 export const maxDuration = 300;
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-export async function POST(request: Request) {
+export const POST = guarded(async (request: Request) => {
   const body = await request.json().catch(() => null);
   const images: SystemImage[] = isObj(body) && Array.isArray(body.images)
     ? body.images.filter(isObj).filter((i) => typeof i.data === "string" && /^[A-Za-z0-9+/=]+$/.test(i.data)).map((i) => ({ data: i.data as string, staves: Math.max(0, Math.min(9, Number(i.staves) || 0)) }))
@@ -43,4 +44,4 @@ export async function POST(request: Request) {
     },
   });
   return new Response(stream, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
-}
+});

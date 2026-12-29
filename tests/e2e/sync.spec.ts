@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { answer, getState, getStats, localDate, login, play, QUEUE, queueLength, round, start } from "./helpers";
+import { answer, getState, getStats, localDate, login, play, QUEUE, queueLength, round, start, origin } from "./helpers";
 
 test.beforeEach(async ({ page }) => {
   await login(page);
@@ -93,7 +93,7 @@ test("offline geänderte Einstellungen bleiben erhalten und werden nachgesendet"
 });
 
 test("schnelles Tippen am Tagesziel verliert keinen Schritt", async ({ page }) => {
-  await page.request.put("/api/settings", { data: { dailyGoalMinutes: 5 } });
+  await page.request.put("/api/settings", { headers: origin(page), data: { dailyGoalMinutes: 5 } });
   await page.route("**/api/settings**", async (r) => {
     await new Promise((s) => setTimeout(s, 250));
     await r.continue();
@@ -110,7 +110,7 @@ test("schnelles Tippen am Tagesziel verliert keinen Schritt", async ({ page }) =
 });
 
 test("nach dem Nachsenden einer Runde von gestern zeigt die Startseite weiter heute", async ({ page }) => {
-  await page.request.post("/api/rounds", { data: round({ durationMs: 6 * 60_000 }) });
+  await page.request.post("/api/rounds", { headers: origin(page), data: round({ durationMs: 6 * 60_000 }) });
   await start(page);
   await page.evaluate(([k, q]) => localStorage.setItem(k as string, JSON.stringify(q)), [QUEUE, [round({ localDate: localDate(-1) })]] as const);
   await answer(page, true);

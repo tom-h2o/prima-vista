@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
+import { appFetch } from "@/lib/access";
 import { crop, openPdf, release, renderPage, toJpeg } from "@/lib/songs/pdf";
 
 /** Zeigt die Zeile des Original-PDFs, in der der gewählte Takt steht. at = ungefähre Stelle in der Zeile (0 bis 1) */
@@ -14,7 +15,7 @@ export function OriginalStrip({ songId, page, system, at }: { songId: number; pa
   useEffect(() => {
     let gone = false;
     const load = async () => {
-      pdf.current ??= fetch(`/api/songs/${songId}/file`).then(async (r) => {
+      pdf.current ??= appFetch(`/api/songs/${songId}/file`).then(async (r) => {
         if (!r.ok) throw new Error("Original fehlt");
         return openPdf(await r.arrayBuffer());
       });

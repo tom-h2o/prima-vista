@@ -20,6 +20,7 @@
     "next": "^16.4.6",
     "opensheetmusicdisplay": "^3.0.0",
     "pdfjs-dist": "^6.5.438",
+    "pforte-auth": "github:tom-h2o/pforte-auth#29e1cb12371f72dd349e387a78d981a33e9014e1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "server-only": "^0.0.1"
@@ -30,6 +31,7 @@
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "jose": "^6.3.1",
     "jsdom": "^31.3.0",
     "opentype.js": "^2.0.0",
     "sharp": "^0.35.5",

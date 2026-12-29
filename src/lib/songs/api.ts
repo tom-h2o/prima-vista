@@ -1,4 +1,6 @@
 // Aufrufe der Song-Schnittstellen aus dem Browser. Fehler tragen eine anzeigbare Meldung.
+import { ACCESS_TEXT, appFetch, checkAccess } from "@/lib/access";
+import { AccessError } from "@/lib/pforte";
 import type { Song, SongList, SongSettings } from "@/lib/types";
 import type { PageResult, SystemRange } from "./transcript";
 
@@ -7,13 +9,9 @@ const OFFLINE = "Keine Verbindung zum Server.";
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, { cache: "no-store", ...init });
-  } catch {
-    throw new Error(OFFLINE);
-  }
-  if (res.status === 401) {
-    window.location.href = "/login";
-    throw new Error("Nicht angemeldet");
+    res = await appFetch(path, { cache: "no-store", ...init });
+  } catch (e) {
+    throw new Error(e instanceof AccessError ? ACCESS_TEXT[e.reason] : OFFLINE);
   }
   const body = await res.json().catch(() => null);
   if (!res.ok) throw new Error(body?.error ?? "Das hat nicht geklappt. Bitte noch einmal versuchen.");
@@ -35,8 +33,11 @@ export async function uploadOriginal(file: File, mode: SongList["upload"]): Prom
   if (mode === "blob") {
     const { uploadPresigned } = await import("@vercel/blob/client");
     try {
+      // Die Bibliothek fragt selbst um Erlaubnis und kann einen abgelaufenen Zugang nicht erneuern
+      await checkAccess();
       await uploadPresigned(key, file, { access: "private", handleUploadUrl: "/api/songs/upload", contentType: "application/pdf" });
     } catch (e) {
+      if (e instanceof AccessError) throw new Error(ACCESS_TEXT[e.reason]);
       console.error(e);
       throw new Error("Die Datei konnte nicht hochgeladen werden.");
     }

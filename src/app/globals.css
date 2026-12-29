@@ -1180,41 +1180,62 @@ a {
   justify-content: center;
   padding: 24px;
 }
-.login form {
-  width: min(380px, 100%);
-  padding: 30px 26px;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+.login .card,
+.access-gate .card {
+  width: min(420px, 100%);
   text-align: center;
 }
-.login .brand-clef {
-  height: 64px;
-  color: var(--accent);
-  margin: 0 auto;
-}
 .login h1 {
-  margin: 0;
+  margin: 0 0 8px;
   font-family: var(--font-display);
+  font-size: 26px;
   font-weight: 600;
 }
-.login input {
-  font: inherit;
-  font-size: 17px;
-  padding: 13px 16px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--glass-border);
-  background: var(--glass-strong);
-  color: var(--ink);
-  outline: none;
+.login p {
+  margin: 0 0 16px;
 }
-.login input:focus {
-  border-color: var(--accent);
+.login .brand-clef,
+.access-gate .brand-clef {
+  height: 64px;
+  color: var(--accent);
+  margin: 0 auto 12px;
 }
-.login .error {
+.login strong {
+  white-space: nowrap;
+}
+.login .error,
+.access-gate .error {
   color: var(--bad);
   font-size: 14px;
-  min-height: 1.2em;
+}
+.access-gate {
+  z-index: 60;
+  background: var(--bg);
+}
+.access-toast {
+  position: fixed;
+  z-index: 50;
+  left: 50%;
+  bottom: calc(14px + var(--safe-b));
+  translate: -50% 0;
+  width: min(560px, calc(100% - 24px));
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--glass-strong);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  font-size: 15px;
+}
+.access-toast p {
+  flex: 1 1 260px;
+  margin: 0;
+}
+.access-toast .actions {
+  margin: 0;
+  display: flex;
+  gap: 8px;
 }
 
 /* Kleine Bildschirme im Querformat (iPhone) */

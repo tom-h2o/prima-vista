@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconBack, IconPause, IconPlay, IconTrash, IconUndo } from "@/components/Icons";
 import { piano } from "@/lib/audio";
+import { askAgain, holdUnsaved } from "@/lib/access";
 import { patchSong } from "@/lib/songs/api";
 import { deleteNote, markChecked, setDuration, toneName, transposeNote } from "@/lib/songs/edit";
 import { parseScore, suspiciousMeasures, TPQ } from "@/lib/songs/score";
@@ -57,11 +58,14 @@ export function ReviewScreen({ song }: { song: Song }) {
         setStatus("");
       } catch {
         setStatus("error");
+        askAgain();
       }
       q.running = false;
     },
     [song.id],
   );
+
+  useEffect(() => (status ? holdUnsaved() : undefined), [status]);
 
   const change = (value: string) => {
     setXml(value);
