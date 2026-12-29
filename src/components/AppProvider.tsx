@@ -1,9 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { appFetch } from "@/lib/access";
 import { localDateString } from "@/lib/dates";
 import { piano } from "@/lib/audio";
 import { midiKeyboard } from "@/lib/midi";
+import { keepFresh } from "@/lib/pforte";
 import { dequeue, enqueue, newRoundId, readQueue, songRunQueue, type QueuedRound } from "@/lib/roundQueue";
 import { DEFAULT_SETTINGS, type AppState, type RoundInput, type RoundResult, type Settings, type SongRunInput } from "@/lib/types";
 
@@ -22,6 +24,8 @@ interface Ctx {
   submitRound: (round: RoundInput) => Promise<SubmitOutcome>;
   /** Merkt einen Lauf beim Mitspielen sofort und überträgt ihn im Hintergrund. */
   submitSongRun: (run: Omit<SongRunInput, "id" | "localDate">) => void;
+  /** Nach dem Abmelden: vergisst den geladenen Fortschritt auf diesem Gerät. Noch nicht Übertragenes bleibt. */
+  forget: () => void;
 }
 
 const AppContext = createContext<Ctx | null>(null);
@@ -49,15 +53,11 @@ class ApiError extends Error {
   }
 }
 
-/** Vom Server dauerhaft abgelehnt (z. B. ungültige Runde): erneut senden hilft nicht. */
-const isRejected = (e: unknown) => e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 401;
+/** Vom Server dauerhaft abgelehnt (z. B. ungültige Runde): erneut senden hilft nicht. Fehlt nur der Zugang, bleibt alles gemerkt. */
+const isRejected = (e: unknown) => e instanceof ApiError && [400, 404, 413].includes(e.status);
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, { ...init, headers: { "content-type": "application/json", ...init?.headers }, cache: "no-store" });
-  if (res.status === 401) {
-    window.location.href = "/login";
-    throw new Error("Nicht angemeldet");
-  }
+  const res = await appFetch(path, { ...init, headers: { "content-type": "application/json", ...init?.headers }, cache: "no-store" });
   if (!res.ok) throw new ApiError(res.status);
   return (await res.json()) as T;
 }
@@ -87,6 +87,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setState(s);
     setLoadFailed(false);
     writeLocal(CACHE_KEY, s);
+  }, []);
+
+  const forget = useCallback(() => {
+    setState(null);
+    try {
+      localStorage.removeItem(CACHE_KEY);
+    } catch {}
   }, []);
 
   const loadState = useCallback(async () => {
@@ -217,12 +224,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void refresh();
     void piano.preload();
     void midiKeyboard.restore();
+    const stopFresh = keepFresh();
     const unlock = () => piano.unlock();
     document.addEventListener("pointerdown", unlock, { once: true });
     const onVisible = () => document.visibilityState === "visible" && void refresh();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", refresh);
     return () => {
+      stopFresh();
       document.removeEventListener("pointerdown", unlock);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", refresh);
@@ -265,8 +274,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ state, settings, loadFailed, settingsUnsynced, refresh, updateSettings, submitRound, submitSongRun }),
-    [state, settings, loadFailed, settingsUnsynced, refresh, updateSettings, submitRound, submitSongRun],
+    () => ({ state, settings, loadFailed, settingsUnsynced, refresh, updateSettings, submitRound, submitSongRun, forget }),
+    [state, settings, loadFailed, settingsUnsynced, refresh, updateSettings, submitRound, submitSongRun, forget],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

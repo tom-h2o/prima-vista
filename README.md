@@ -13,7 +13,7 @@ Persönliche Web-App zum Training des Notenlesens am Klavier – Schwerpunkt Bas
 - Statistik: Trefferquote und Antwortzeit gesamt und pro Schlüssel, Verlauf der letzten 30 Tage, schwächste Noten, Rekorde
 - Tagesziel (Standard 5 Minuten) und Serie; ein geändertes Ziel gilt ab heute, frühere Tage behalten ihres. Pausen zählen höchstens 30 Sekunden als Übungszeit
 - Ohne Verbindung merkt sich das Gerät Runden und geänderte Einstellungen und überträgt sie später; jede Runde zählt nur einmal
-- Ein App-Passwort, Fortschritt in Postgres (Neon) – auf allen Geräten gleich
+- Anmeldung mit Passkey über die Pforte (`login.040labs.de`), Fortschritt in Postgres (Neon) – auf allen Geräten gleich
 - **Songs:** Klaviernoten als PDF oder MusicXML hochladen und in einstellbarem Tempo (25–150 %) abspielen lassen
 - Hell- und Dunkelmodus (folgt dem System oder von Hand), Startanimation mit Bassschlüssel
 
@@ -54,7 +54,7 @@ npm install
 npm run dev
 ```
 
-Ohne `DATABASE_URL` speichert die App lokal in einer eingebetteten Postgres-Datenbank (PGlite) unter `.data/pglite`. Ohne `APP_PASSWORD` ist die App ungeschützt.
+Für die Anmeldung vorher eine `.env.local` mit dem Testnutzer anlegen (siehe `.env.example`) und die App unter `http://localhost:3000` öffnen, nicht unter `127.0.0.1`. Der Testnutzer speichert in einer eingebetteten Postgres-Datenbank (PGlite) unter `.data/pglite`.
 
 ## Auf Vercel veröffentlichen
 
@@ -62,13 +62,20 @@ Ohne `DATABASE_URL` speichert die App lokal in einer eingebetteten Postgres-Date
 2. In Vercel unter *Storage* eine Neon-Datenbank verbinden oder bei Neon ein Projekt anlegen und die Verbindungszeichenfolge kopieren.
 3. Umgebungsvariablen setzen:
    - `DATABASE_URL` – Neon-Verbindungszeichenfolge
-   - `APP_PASSWORD` – das App-Passwort
-   - optional `AUTH_SECRET` – beliebige lange Zeichenfolge; zusätzliches Geheimnis für das Anmelde-Cookie
+   - nur für Vorschauen (*Preview*): `PFORTE_TEST_USER` und `TEST_DATABASE_URL`, siehe unten
    - für Songs aus PDF: `ANTHROPIC_API_KEY` und `ANTHROPIC_MODEL` (Modell-ID aus der Anthropic-Dokumentation)
 4. Für Songs aus PDF unter *Storage* einen **privaten** Blob-Speicher anlegen und mit dem Projekt verbinden.
 5. Deployen. Die Tabellen legt die App beim ersten Aufruf selbst an.
 
-Ein neues Passwort meldet alle Geräte ab.
+## Anmeldung
+
+Die App läuft unter `prima-vista.040labs.de` und nutzt das Paket `pforte-auth`. In der Pforte ist sie mit dem Kürzel `prima-vista` eingetragen. In Produktion braucht das keine Variablen.
+
+- **Nur Admins:** Alle Konten teilen sich denselben Fortschritt, deshalb verlangt der Server die Rolle `admin`.
+- **Jede Schnittstelle prüft selbst** (`guarded` in `src/lib/server/access.ts`). Die Seiten enthalten keine Daten. `tests/unit/access.test.ts` geht alle Schnittstellen durch, eine neue muss dort eingetragen werden.
+- **Im Browser** startet die App immer. Ist der Zugang abgelaufen, erneuert sie ihn still. Ist die Sitzung zu Ende oder die Pforte gestört, bleiben Übungen und Eingaben auf dem Gerät (`src/lib/access.ts`, `src/lib/pforte.ts`).
+- **Vorschauen** melden einen Testnutzer an. Er arbeitet nur mit `TEST_DATABASE_URL`. Fehlt sie oder zeigt sie auf die echte Datenbank, lässt die App niemanden hinein. Der Dateispeicher ist gemeinsam, der Testnutzer löscht dort nichts.
+- **Alte Adresse** (`prima-vista-rho.vercel.app`): zeigt nur noch den Umzug an.
 
 ## Auf dem iPhone installieren
 
@@ -88,7 +95,7 @@ npm test
 npm run e2e
 ```
 
-`npm test` prüft Notennamen, Positionen, Level, adaptive Auswahl, Serie, die Datenbanklogik und das Lesen, Abspielen und Ändern von Songs. `npm run e2e` baut die App und spielt mit Playwright komplette Abläufe durch (Login, Runden, Freischalten, Zeitmodus, Statistik, Einstellungen, Hochformat-Hinweis, Manifest, Verbindungsabbrüche, Keyboard, Songs, Mitspielen). Die Claude-API ersetzt dabei ein kleiner Testserver.
+`npm test` prüft Notennamen, Positionen, Level, adaptive Auswahl, Serie, die Datenbanklogik und das Lesen, Abspielen und Ändern von Songs. `npm run e2e` baut die App und spielt mit Playwright komplette Abläufe durch (Login, Runden, Freischalten, Zeitmodus, Statistik, Einstellungen, Hochformat-Hinweis, Manifest, Verbindungsabbrüche, Keyboard, Songs, Mitspielen). Die Claude-API und die Pforte ersetzen dabei kleine Testserver.
 
 ## Aufbau
 
@@ -100,7 +107,7 @@ npm run e2e
 - `src/lib/audio.ts` – Web Audio mit Klavier-Samples
 - `src/lib/songs/` – MusicXML lesen und ändern, Abspielplan, Player, Mitspielen (`practice.ts`), Notenzeilen im PDF finden, Erkennung in MusicXML umsetzen
 - `src/lib/server/` – Datenbank (Neon oder PGlite) und Abfragen
-- `src/proxy.ts`, `src/lib/auth.ts` – Passwortschutz
+- `src/lib/server/access.ts`, `src/lib/access.ts`, `src/lib/pforte.ts` – Zugang über die Pforte
 - `src/components/songs/` – Song-Liste, Hochladen, Player, Mitspielen, Prüfansicht
 - `src/components/` – Notensystem (SVG), Tastatur, Übung, Startanimation
 

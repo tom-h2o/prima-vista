@@ -1,4 +1,5 @@
 import "server-only";
+import { databaseUrl } from "./access";
 
 // Datenbankzugriff: Neon (Postgres) in Produktion, PGlite (Postgres im Prozess) lokal.
 // Alle Abfragen casten Zahlen und Datumswerte explizit, damit beide Treiber gleiche Typen liefern.
@@ -86,7 +87,7 @@ update daily set goal_ms = 60000 * coalesce((select (settings->>'dailyGoalMinute
 `;
 
 async function create(): Promise<Query> {
-  const url = process.env.DATABASE_URL;
+  const url = databaseUrl();
   let query: Query;
   let exec: (sql: string) => Promise<void>;
   if (url) {

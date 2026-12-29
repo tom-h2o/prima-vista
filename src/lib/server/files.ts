@@ -35,6 +35,8 @@ export async function openFile(key: string): Promise<ReadableStream<Uint8Array> 
 }
 
 export async function removeFile(key: string): Promise<void> {
+  // Vorschau und echte App teilen sich den Speicher. Der Testnutzer räumt dort nichts weg.
+  if (process.env.PFORTE_TEST_USER && storageMode() === "blob") return;
   if (storageMode() === "blob") {
     const { del } = await import("@vercel/blob");
     await del(key);

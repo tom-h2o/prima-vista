@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { appFetch } from "@/lib/access";
 import { useEffect, useRef, useState } from "react";
 import { IconBack } from "@/components/Icons";
 import { Staff } from "@/components/Staff";
@@ -123,9 +124,8 @@ export default function StatsPage() {
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/stats?today=${localDateString()}`, { cache: "no-store" })
+    appFetch(`/api/stats?today=${localDateString()}`, { cache: "no-store" })
       .then((r) => {
-        if (r.status === 401) window.location.href = "/login";
         if (!r.ok) throw new Error();
         return r.json();
       })

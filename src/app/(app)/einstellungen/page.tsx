@@ -1,10 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { IconBack } from "@/components/Icons";
 import { MidiSettings } from "@/components/MidiSettings";
 import { Switch } from "@/components/Switch";
+import { signOut } from "@/lib/pforte";
 import type { Theme } from "@/lib/types";
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -14,12 +16,18 @@ const THEMES: { value: Theme; label: string }[] = [
 ];
 
 export default function SettingsPage() {
-  const { settings, settingsUnsynced, updateSettings } = useApp();
+  const { settings, settingsUnsynced, updateSettings, forget } = useApp();
   const goal = settings.dailyGoalMinutes;
 
+  const [leaving, setLeaving] = useState<"" | "busy" | "failed">("");
   const logout = async () => {
-    await fetch("/api/logout", { method: "POST" });
-    window.location.href = "/login";
+    setLeaving("busy");
+    try {
+      await signOut();
+      forget();
+    } catch {
+      setLeaving("failed");
+    }
   };
 
   return (
@@ -96,9 +104,9 @@ export default function SettingsPage() {
         <div className="setting">
           <div className="setting-text">
             Abmelden
-            <span>Auf diesem Gerät</span>
+            <span role="status">{leaving === "failed" ? "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal." : "Meldet dich in diesem Browser von allen 040labs-Apps ab"}</span>
           </div>
-          <button type="button" className="glass-button" onClick={logout}>
+          <button type="button" className="glass-button" onClick={logout} disabled={leaving === "busy"}>
             Abmelden
           </button>
         </div>

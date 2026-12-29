@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useApp } from "@/components/AppProvider";
+import { useAccess } from "@/lib/access";
 import { LoadError } from "@/components/LoadError";
 import { ClefMark } from "@/components/Splash";
 import { Staff } from "@/components/Staff";
@@ -35,10 +36,12 @@ function GoalRing({ value, goal }: { value: number; goal: number }) {
   );
 }
 
+const ACCESS = { ok: "Keine Verbindung", unreachable: "Anmeldung gerade nicht prüfbar", "signed-out": "Abgemeldet", "no-access": "Kein Zugang" };
 const MODE_KEY = "pv-mode";
 
 export default function Home() {
   const { state, settings, loadFailed } = useApp();
+  const access = useAccess();
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("count");
 
@@ -89,7 +92,7 @@ export default function Home() {
         <>
           {loadFailed && (
             <div className="notice" role="status">
-              Keine Verbindung – du siehst den zuletzt geladenen Stand.
+              {ACCESS[access]} – du siehst den zuletzt geladenen Stand.
             </div>
           )}
           <section className="glass home-hero" aria-label="Tagesziel">

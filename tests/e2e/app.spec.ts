@@ -1,14 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { answer, login, waitForNext } from "./helpers";
-
-test("falsches Passwort wird abgelehnt", async ({ page }) => {
-  await page.goto("/login");
-  await page.getByLabel("Passwort").fill("falsch");
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page.getByRole("alert").first()).toHaveText("Das Passwort stimmt nicht.");
-  const res = await page.request.get("/api/state");
-  expect(res.status()).toBe(401);
-});
+import { answer, login, waitForNext, origin } from "./helpers";
 
 test("komplette Runde schaltet Level 2 frei, Fehler werden markiert und wiederholt", async ({ page }) => {
   await login(page);
@@ -120,7 +111,7 @@ test("Einstellungen werden gespeichert und wirken", async ({ page }) => {
 test("Tagesziel und Serie auf der Startseite", async ({ page }) => {
   await login(page);
   // bisher geübt: mehrere Runden; Tagesziel auf 1 Minute setzen
-  await page.request.put("/api/settings", { data: { dailyGoalMinutes: 1 } });
+  await page.request.put("/api/settings", { headers: origin(page), data: { dailyGoalMinutes: 1 } });
   await page.reload();
   await expect(page.getByText("Tagesziel erreicht")).toBeVisible();
   await expect(page.locator(".streak")).toHaveText(/1 Tag/);

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import { IconBack } from "@/components/Icons";
+import { askAgain, holdUnsaved } from "@/lib/access";
 import { createSong, discardOriginal, listSongs, recognize, uploadOriginal } from "@/lib/songs/api";
 import { crop, MAX_PAGES, openPdf, release, renderPage, toJpeg } from "@/lib/songs/pdf";
 import { parseScore } from "@/lib/songs/score";
@@ -59,6 +60,10 @@ export function NewSong() {
       drop();
     };
   }, []);
+
+  // Gelesene Seiten sind bezahlt, eingetippte Namen Arbeit: nicht aus Versehen verlassen
+  const started = !!picked || !!names.title.trim();
+  useEffect(() => (started ? holdUnsaved() : undefined), [started]);
 
   const choose = async (file: File | undefined) => {
     if (!file) return;
@@ -137,6 +142,7 @@ export function NewSong() {
       console.error(err);
       setError((err as Error).message);
       setBusy(null);
+      askAgain();
     }
   };
 

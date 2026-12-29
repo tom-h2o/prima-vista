@@ -1,13 +1,20 @@
 import { expect, type Page } from "@playwright/test";
 
-export async function login(page: Page) {
-  await page.goto("/");
-  await expect(page).toHaveURL(/\/login$/);
-  await page.getByLabel("Passwort").fill("test-passwort");
-  await page.getByRole("button", { name: "Anmelden" }).click();
-  await expect(page).toHaveURL(/:\d+\/$/);
-  await expect(page.getByRole("region", { name: "Tagesziel" })).toBeVisible();
+/** Meldet sich an der Ersatz-Pforte an. `path` ist die Adresse, mit der es beginnt und endet. */
+export async function login(page: Page, path = "/") {
+  await page.goto(path);
+  await page.getByRole("dialog", { name: "Anmelden" }).getByRole("button", { name: "Anmelden" }).click();
+  await passGate(page);
+  if (path === "/") await expect(page.getByRole("region", { name: "Tagesziel" })).toBeVisible();
 }
+/** Auf der Seite der Pforte: anmelden und zurück */
+export async function passGate(page: Page) {
+  await expect(page.getByRole("heading", { name: "Pforte" })).toBeVisible();
+  await page.getByRole("link", { name: "Anmelden" }).click();
+  await expect(page.getByRole("heading", { name: "Pforte" })).toHaveCount(0);
+}
+/** Herkunft, die der Server bei schreibenden Anfragen verlangt */
+export const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
 
 export const stage = (page: Page) => page.locator(".stage .staff");
 
