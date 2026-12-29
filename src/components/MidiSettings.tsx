@@ -1,6 +1,6 @@
 "use client";
 
-import { midiKeyboard, type MidiState } from "@/lib/midi";
+import { KEY_COUNTS, midiKeyboard, type MidiState } from "@/lib/midi";
 import { noteName } from "@/lib/notes";
 import { Switch } from "./Switch";
 import { useMidi } from "./useMidi";
@@ -45,6 +45,21 @@ export function MidiSettings({ appSound }: { appSound: boolean }) {
             </button>
           )}
         </div>
+        {active && (
+          <div className="setting">
+            <div className="setting-text">
+              Tasten
+              <span>Töne, die dein Keyboard nicht hat, spielt beim Mitspielen die App</span>
+            </div>
+            <div className="glass segmented" role="group" aria-label="Tasten">
+              {KEY_COUNTS.map((k) => (
+                <button key={k} type="button" aria-pressed={midi.keys === k} onClick={() => midiKeyboard.setKeys(k)}>
+                  {k}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {active && (
           <div className="setting">
             <div className="setting-text">

@@ -81,3 +81,6 @@ export const IconKeyboard = ({ className }: P) => (
     <path d="M9 18v-5M15 18v-5M7.5 6v7h3V6M13.5 6v7h3V6" />
   </svg>
 );
+export const IconStop = ({ className }: P) => (
+  <svg viewBox="0 0 24 24" className={className} aria-hidden fill="currentColor"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5" /></svg>
+);

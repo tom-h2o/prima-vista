@@ -5,6 +5,7 @@ import { piano } from "@/lib/audio";
 import { buildTimeline, tickAt } from "@/lib/songs/playback";
 import { SongPlayer } from "@/lib/songs/player";
 import type { Score } from "@/lib/songs/score";
+import { useWakeLock } from "./useWakeLock";
 
 export interface Spot {
   measure: number;
@@ -49,19 +50,9 @@ export function useSongPlayer(score: Score, loop: { from: number; to: number } |
   useEffect(() => {
     if (!playing) return;
     const timer = setInterval(() => p.tick(), 50);
-    // Bildschirm an lassen, solange gespielt wird
-    let lock: WakeLockSentinel | null = null;
-    let over = false;
-    navigator.wakeLock?.request("screen").then(
-      (l) => (over ? void l.release() : void (lock = l)),
-      () => {},
-    );
-    return () => {
-      over = true;
-      clearInterval(timer);
-      void lock?.release();
-    };
+    return () => clearInterval(timer);
   }, [playing, p]);
+  useWakeLock(playing);
 
   const barIndex = useCallback(
     (t: number) => {

@@ -83,11 +83,37 @@ export interface SongSettings {
   tempo: number;
   rh: boolean;
   lh: boolean;
+  /** Mitspielen mit einer Hand: spielt die App die andere? */
+  accompany: boolean;
 }
-export const DEFAULT_SONG_SETTINGS: SongSettings = { tempo: 100, rh: true, lh: true };
+export const DEFAULT_SONG_SETTINGS: SongSettings = { tempo: 100, rh: true, lh: true, accompany: true };
 export const MIN_TEMPO = 25;
 export const MAX_TEMPO = 150;
 export const clampTempo = (v: number) => Math.min(MAX_TEMPO, Math.max(MIN_TEMPO, Math.round(v)));
+
+/** Von/bis Takt (ab 0), einschließlich */
+export interface SongSpot {
+  from: number;
+  to: number;
+}
+export type PlayedHands = "rh" | "lh" | "both";
+/** Ergebnis ganzer Durchgänge beim Mitspielen, in Prozent */
+export interface SongResult {
+  last: number;
+  best: number;
+  /** Takte, die beim letzten Mal gehakt haben, schwierigste zuerst */
+  spots: SongSpot[];
+}
+export interface SongRunInput {
+  id: string;
+  songId: number;
+  localDate: string;
+  durationMs: number;
+  hands: PlayedHands;
+  /** null = nur geübt, kein ganzer Durchgang */
+  percent: number | null;
+  spots: SongSpot[];
+}
 
 export interface SongInfo {
   id: number;
@@ -96,6 +122,7 @@ export interface SongInfo {
   source: "musicxml" | "pdf";
   createdAt: string;
   settings: SongSettings;
+  results: Partial<Record<PlayedHands, SongResult>>;
 }
 export interface Song extends SongInfo {
   /** Noten als MusicXML */

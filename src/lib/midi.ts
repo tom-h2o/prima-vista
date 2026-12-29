@@ -13,6 +13,16 @@ export type MidiStatus =
   | "denied"
   | "failed";
 
+/** Übliche Keyboards: tiefste und höchste Taste */
+export const KEY_RANGES = {
+  49: { low: 36, high: 84 },
+  61: { low: 36, high: 96 },
+  76: { low: 28, high: 103 },
+  88: { low: 21, high: 108 },
+} as const;
+export type KeyCount = keyof typeof KEY_RANGES;
+export const KEY_COUNTS = Object.keys(KEY_RANGES).map(Number) as KeyCount[];
+
 export interface MidiState {
   status: MidiStatus;
   /** Namen der angeschlossenen Geräte */
@@ -21,9 +31,10 @@ export interface MidiState {
   sound: boolean;
   /** Zuletzt gespielte Taste, zum Prüfen der Verbindung */
   last: number | null;
+  keys: KeyCount;
 }
 
-export const MIDI_OFF: MidiState = { status: "off", devices: [], sound: false, last: null };
+export const MIDI_OFF: MidiState = { status: "off", devices: [], sound: false, last: null, keys: 61 };
 
 const KEY = "pv-midi";
 const DRUM_CHANNEL = 9;
@@ -51,17 +62,17 @@ export class MidiKeyboard {
 
   private save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ on: this.enabled, sound: this.state.sound }));
+      localStorage.setItem(KEY, JSON.stringify({ on: this.enabled, sound: this.state.sound, keys: this.state.keys }));
     } catch {}
   }
 
   /** Beim Start der App: verbindet nur, wenn das Keyboard auf diesem Gerät eingeschaltet war. */
   async restore(): Promise<void> {
-    let saved: { on?: boolean; sound?: boolean } = {};
+    let saved: { on?: boolean; sound?: boolean; keys?: KeyCount } = {};
     try {
       saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {};
     } catch {}
-    this.set({ sound: saved.sound === true });
+    this.set({ sound: saved.sound === true, keys: KEY_COUNTS.find((k) => k === saved.keys) ?? MIDI_OFF.keys });
     if (!("requestMIDIAccess" in navigator)) this.set({ status: "unsupported" });
     else if (saved.on) await this.connect();
   }
@@ -96,6 +107,11 @@ export class MidiKeyboard {
 
   setSound(sound: boolean): void {
     this.set({ sound });
+    this.save();
+  }
+
+  setKeys(keys: KeyCount): void {
+    this.set({ keys });
     this.save();
   }
 

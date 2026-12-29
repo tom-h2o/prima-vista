@@ -69,6 +69,20 @@ describe("Keyboard über MIDI", () => {
     expect(next.getState()).toMatchObject({ sound: true, status: "connected" });
   });
 
+  it("merkt sich die Tastenzahl, üblich sind 61", async () => {
+    browser(fakeMidi().request);
+    const k = make();
+    expect(k.getState().keys).toBe(61);
+    k.setKeys(88);
+    const next = make();
+    await next.restore();
+    expect(next.getState().keys).toBe(88);
+    store.set("pv-midi", '{"keys":12}');
+    const odd = make();
+    await odd.restore();
+    expect(odd.getState().keys).toBe(61);
+  });
+
   it("merkt Aus- und Einstecken", async () => {
     const m = fakeMidi();
     browser(m.request);

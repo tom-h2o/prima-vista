@@ -4,8 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { localDateString } from "@/lib/dates";
 import { piano } from "@/lib/audio";
 import { midiKeyboard } from "@/lib/midi";
-import { dequeue, enqueue, newRoundId, readQueue, type QueuedRound } from "@/lib/roundQueue";
-import { DEFAULT_SETTINGS, type AppState, type RoundInput, type RoundResult, type Settings } from "@/lib/types";
+import { dequeue, enqueue, newRoundId, readQueue, songRunQueue, type QueuedRound } from "@/lib/roundQueue";
+import { DEFAULT_SETTINGS, type AppState, type RoundInput, type RoundResult, type Settings, type SongRunInput } from "@/lib/types";
 
 /** saved = beim Server, queued = wird später gesendet, rejected = vom Server endgültig abgelehnt */
 export type SubmitOutcome = { status: "saved"; result: RoundResult } | { status: "queued" } | { status: "rejected" };
@@ -20,6 +20,8 @@ interface Ctx {
   refresh: () => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => void;
   submitRound: (round: RoundInput) => Promise<SubmitOutcome>;
+  /** Merkt einen Lauf beim Mitspielen sofort und überträgt ihn im Hintergrund. */
+  submitSongRun: (run: Omit<SongRunInput, "id" | "localDate">) => void;
 }
 
 const AppContext = createContext<Ctx | null>(null);
@@ -78,6 +80,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [settingsUnsynced, setSettingsUnsynced] = useState(false);
   const syncing = useRef(false);
   const flushing = useRef(false);
+  const flushingRuns = useRef(false);
   const inFlight = useRef(new Set<string>());
 
   const setAndCache = useCallback((s: AppState) => {
@@ -135,6 +138,33 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [sendRound]);
 
+  const flushSongRuns = useCallback(async () => {
+    if (flushingRuns.current) return;
+    flushingRuns.current = true;
+    try {
+      for (let run = songRunQueue.read()[0]; run; run = songRunQueue.read()[0]) {
+        try {
+          const res = await api<{ state: AppState }>(`/api/song-runs?today=${localDateString()}`, { method: "POST", body: JSON.stringify(run) });
+          songRunQueue.remove(run.id);
+          setAndCache(res.state);
+        } catch (e) {
+          if (!isRejected(e)) break; // später erneut
+          songRunQueue.remove(run.id);
+        }
+      }
+    } finally {
+      flushingRuns.current = false;
+    }
+  }, [setAndCache]);
+
+  const submitSongRun = useCallback(
+    (run: Omit<SongRunInput, "id" | "localDate">) => {
+      songRunQueue.add({ ...run, id: newRoundId(), localDate: localDateString() });
+      void flushSongRuns();
+    },
+    [flushSongRuns],
+  );
+
   const setPending = useCallback((next: Partial<Settings>) => {
     pendingRef.current = next;
     setPendingState(next);
@@ -176,9 +206,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [loadState, setPending]);
 
   const refresh = useCallback(async () => {
-    await Promise.all([flushQueue(), syncSettings()]);
+    await Promise.all([flushQueue(), flushSongRuns(), syncSettings()]);
     await loadState();
-  }, [flushQueue, syncSettings, loadState]);
+  }, [flushQueue, flushSongRuns, syncSettings, loadState]);
 
   useEffect(() => {
     const cached = readLocal<AppState | null>(CACHE_KEY, null);
@@ -235,8 +265,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ state, settings, loadFailed, settingsUnsynced, refresh, updateSettings, submitRound }),
-    [state, settings, loadFailed, settingsUnsynced, refresh, updateSettings, submitRound],
+    () => ({ state, settings, loadFailed, settingsUnsynced, refresh, updateSettings, submitRound, submitSongRun }),
+    [state, settings, loadFailed, settingsUnsynced, refresh, updateSettings, submitRound, submitSongRun],
   );
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

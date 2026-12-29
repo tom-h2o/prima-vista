@@ -135,14 +135,16 @@ export default function StatsPage() {
 
   const today = localDateString();
   const days = Array.from({ length: 30 }, (_, i) => addDays(today, i - 29));
+  /** Tag ohne Notenübung: vielleicht wurden Songs geübt */
+  const idle = (ms = 0) => (ms > 0 ? `${Math.max(1, Math.round(ms / 60000))} Min. geübt, keine Notenübung` : "nicht geübt");
   const byDay = new Map(stats?.history.map((h) => [h.date, h]));
   const accPoints: Point[] = days.map((d) => {
     const h = byDay.get(d);
-    return h && h.attempts ? { date: d, value: (h.correct / h.attempts) * 100, label: `${Math.round((h.correct / h.attempts) * 100)} % richtig · ${h.attempts} Noten` } : { date: d, value: null, label: "nicht geübt" };
+    return h && h.attempts ? { date: d, value: (h.correct / h.attempts) * 100, label: `${Math.round((h.correct / h.attempts) * 100)} % richtig · ${h.attempts} Noten` } : { date: d, value: null, label: idle(h?.practiceMs) };
   });
   const timePoints: Point[] = days.map((d) => {
     const h = byDay.get(d);
-    return h && h.attempts ? { date: d, value: h.avgMs / 1000, label: `Ø ${secs(h.avgMs)} · ${Math.round(h.practiceMs / 60000)} Min. geübt` } : { date: d, value: null, label: "nicht geübt" };
+    return h && h.attempts ? { date: d, value: h.avgMs / 1000, label: `Ø ${secs(h.avgMs)} · ${Math.round(h.practiceMs / 60000)} Min. geübt` } : { date: d, value: null, label: idle(h?.practiceMs) };
   });
   const maxTime = Math.max(3, Math.ceil(Math.max(0, ...timePoints.map((p) => p.value ?? 0))));
   const timeTicks = [0, Math.round(maxTime / 2), maxTime];

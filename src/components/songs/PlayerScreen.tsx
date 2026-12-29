@@ -3,14 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { IconBack, IconLoop, IconPause, IconPencil, IconPlay, IconToStart } from "@/components/Icons";
+import { useApp } from "@/components/AppProvider";
+import { IconBack, IconLoop, IconPause, IconPencil, IconPlay, IconStop, IconToStart } from "@/components/Icons";
+import { useMidi } from "@/components/useMidi";
+import { KEY_RANGES } from "@/lib/midi";
 import { deleteSong, patchSong } from "@/lib/songs/api";
 import { parseScore } from "@/lib/songs/score";
 import { parseXml } from "@/lib/songs/xml";
-import { clampTempo, MAX_TEMPO, MIN_TEMPO, type Song, type SongSettings } from "@/lib/types";
+import { clampTempo, MAX_TEMPO, MIN_TEMPO, type Song, type SongSettings, type SongSpot } from "@/lib/types";
+import { PracticeMarks, PracticeResult, PracticeStrip } from "./PlayAlongParts";
 import { PlayMarker } from "./PlayMarker";
 import { ScoreView } from "./ScoreView";
 import { SongFields } from "./SongFields";
+import { usePlayAlong } from "./usePlayAlong";
 import { bpmAt, useSongPlayer } from "./useSongPlayer";
 
 type Loop = { from: number; to: number } | null;
@@ -27,8 +32,60 @@ export function PlayerScreen({ song }: { song: Song }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
-  const player = useSongPlayer(score, loop, settings);
+  const [mode, setMode] = useState<"listen" | "play">("listen");
+  const playAlong = mode === "play";
+  // Beim Mitspielen bedeuten die Hände, was man selbst spielt; die App darf dann beide erklingen lassen
+  const player = useSongPlayer(score, loop, playAlong ? { ...settings, rh: true, lh: true } : settings);
   const [bar, setBar] = useState(0);
+
+  const { submitSongRun } = useApp();
+  const midi = useMidi();
+  const hands = settings.rh && settings.lh ? "both" : settings.rh ? "rh" : "lh";
+  const [results, setResults] = useState(song.results);
+  /** Bestwert vor dem gerade beendeten Durchgang */
+  const [before, setBefore] = useState<number | null>(null);
+  const practice = usePlayAlong({
+    timeline: player.timeline,
+    looping: !!loop,
+    rh: settings.rh,
+    lh: settings.lh,
+    keys: KEY_RANGES[midi.keys],
+    accompany: settings.accompany,
+    tempo: settings.tempo,
+    onRun: ({ durationMs, summary }) => {
+      submitSongRun({ songId: song.id, durationMs, hands, percent: summary?.percent ?? null, spots: summary?.spots ?? [] });
+      if (!summary) return;
+      const best = results[hands]?.best ?? null;
+      setBefore(best);
+      setResults({ ...results, [hands]: { last: summary.percent, best: Math.max(best ?? 0, summary.percent), spots: summary.spots } });
+    },
+  });
+  const { view } = practice;
+  const spots = (results[hands]?.spots ?? []).filter((s) => s.to < score.measures.length);
+
+  const switchMode = (next: typeof mode) => {
+    if (next === mode) return;
+    player.pause();
+    practice.quit();
+    setMode(next);
+    if (next === "play" && !settings.rh && !settings.lh) setSettings((s) => ({ ...s, rh: true, lh: true }));
+  };
+  const startAt = (measure: number) => practice.start(Math.max(0, player.timeline.bars.findIndex((b) => b.measure === measure)));
+  const toggleHand = (hand: "rh" | "lh") =>
+    setSettings((s) => {
+      const next = { ...s, [hand]: !s[hand] };
+      // Beim Mitspielen muss eine Hand übrig bleiben: dann ist es die andere
+      return playAlong && !next.rh && !next.lh ? { ...next, rh: hand === "lh", lh: hand === "rh" } : next;
+    });
+  const practiseSpot = (s: SongSpot) => {
+    practice.startAfterChange();
+    setChoosing(null);
+    setLoop({ ...s });
+  };
+  const wholeSong = () => {
+    practice.startAfterChange();
+    setLoop(null);
+  };
 
   // Tempo und Hände merken, sobald kurz Ruhe ist
   const saved = useRef(song.settings);
@@ -56,10 +113,13 @@ export function PlayerScreen({ song }: { song: Song }) {
         setLoop({ from: Math.min(choosing, measure), to: Math.max(choosing, measure) });
         return setChoosing(null);
       }
+      const within = player.timeline.bars.findIndex((b) => b.measure === measure);
+      if (within < 0) return;
       player.seek(measure);
       setBar(measure);
+      if (view.active) practice.start(within);
     },
-    [choosing, player],
+    [choosing, player, practice, view.active],
   );
 
   const toggleLoop = () => {
@@ -68,6 +128,7 @@ export function PlayerScreen({ song }: { song: Song }) {
       setChoosing(null);
     } else {
       player.pause();
+      practice.quit();
       setChoosing("from");
     }
   };
@@ -85,7 +146,15 @@ export function PlayerScreen({ song }: { song: Song }) {
           {names.title}
           {names.composer && <span>{names.composer}</span>}
         </h1>
-        <button type="button" className="glass-button glass-button--icon" aria-label="Song bearbeiten" onClick={() => { player.pause(); setEditing(true); }}>
+        <div className="segmented song-mode" role="group" aria-label="Modus">
+          <button type="button" aria-pressed={!playAlong} onClick={() => switchMode("listen")}>
+            Anhören
+          </button>
+          <button type="button" aria-pressed={playAlong} onClick={() => switchMode("play")}>
+            Mitspielen
+          </button>
+        </div>
+        <button type="button" className="glass-button glass-button--icon" aria-label="Song bearbeiten" onClick={() => { player.pause(); practice.quit(); setEditing(true); }}>
           <IconPencil />
         </button>
       </header>
@@ -98,7 +167,8 @@ export function PlayerScreen({ song }: { song: Song }) {
                 l.measures.map((m, i) =>
                   i >= marked.from && i <= marked.to ? <div key={i} className="bar-mark bar-mark--loop" style={{ left: m.left, top: m.top - 10, width: m.right - m.left, height: m.bottom - m.top + 20 }} /> : null,
                 )}
-              <PlayMarker layout={l} score={score} spot={player.spot} playing={player.playing} scroller={scroller} />
+              <PlayMarker layout={l} score={score} spot={view.active ? practice.spot : player.spot} playing={player.playing || view.active} scroller={scroller} />
+              {view.active && <PracticeMarks layout={l} score={score} view={view} />}
             </>
           )}
         </ScoreView>
@@ -110,6 +180,8 @@ export function PlayerScreen({ song }: { song: Song }) {
         </p>
       )}
 
+      {playAlong && choosing === null && <PracticeStrip view={view} score={score} looping={!!loop} spots={spots} onSpot={practiseSpot} onWhole={wholeSong} />}
+
       <footer className="glass song-controls">
         <button
           type="button"
@@ -119,13 +191,31 @@ export function PlayerScreen({ song }: { song: Song }) {
             const first = player.timeline.bars[0].measure;
             player.seek(first);
             setBar(first);
+            if (view.active) practice.start(0);
           }}
         >
           <IconToStart />
         </button>
-        <button type="button" className="glass-button glass-button--primary song-play" aria-label={player.playing ? "Pause" : "Abspielen"} aria-busy={player.loading} onClick={player.toggle}>
-          {player.playing ? <IconPause /> : <IconPlay />}
-        </button>
+        {playAlong ? (
+          <button
+            type="button"
+            className="glass-button glass-button--primary song-play song-play--start"
+            disabled={!view.active && midi.status !== "connected"}
+            onClick={() => {
+              if (!view.active) return startAt(player.spot().measure);
+              // Beim nächsten Start geht es hier weiter
+              player.seek(practice.spot().measure);
+              practice.stop();
+            }}
+          >
+            {view.active ? <IconStop /> : <IconPlay />}
+            {view.active ? "Stopp" : "Start"}
+          </button>
+        ) : (
+          <button type="button" className="glass-button glass-button--primary song-play" aria-label={player.playing ? "Pause" : "Abspielen"} aria-busy={player.loading} onClick={player.toggle}>
+            {player.playing ? <IconPause /> : <IconPlay />}
+          </button>
+        )}
         <div className="tempo">
           <button type="button" aria-label="Langsamer" onClick={() => tempo(settings.tempo - 5)}>−</button>
           <input type="range" min={MIN_TEMPO} max={MAX_TEMPO} step={1} value={settings.tempo} aria-label="Tempo in Prozent" onChange={(e) => tempo(Number(e.target.value))} />
@@ -135,19 +225,38 @@ export function PlayerScreen({ song }: { song: Song }) {
             <span>{bpm} BPM</span>
           </button>
         </div>
-        <div className="segmented" role="group" aria-label="Hände">
-          <button type="button" aria-pressed={settings.lh} onClick={() => setSettings((s) => ({ ...s, lh: !s.lh }))}>
+        <div className="segmented" role="group" aria-label={playAlong ? "Hände, die du spielst" : "Hände"}>
+          <button type="button" aria-pressed={settings.lh} onClick={() => toggleHand("lh")}>
             Links
           </button>
-          <button type="button" aria-pressed={settings.rh} onClick={() => setSettings((s) => ({ ...s, rh: !s.rh }))}>
+          <button type="button" aria-pressed={settings.rh} onClick={() => toggleHand("rh")}>
             Rechts
           </button>
         </div>
+        {playAlong && hands !== "both" && (
+          <button type="button" className="glass-button song-loop" title="Die App spielt die andere Hand" aria-pressed={settings.accompany} onClick={() => setSettings((s) => ({ ...s, accompany: !s.accompany }))}>
+            Begleitung
+          </button>
+        )}
         <button type="button" className="glass-button song-loop" aria-pressed={!!marked || choosing !== null} onClick={toggleLoop}>
           <IconLoop />
           {loop ? `${score.measures[loop.from].number}–${score.measures[loop.to].number}` : "Schleife"}
         </button>
       </footer>
+
+      {view.result && (
+        <PracticeResult
+          result={view.result}
+          best={before}
+          score={score}
+          onSpot={practiseSpot}
+          onAgain={() => practice.start(0)}
+          onClose={() => {
+            if (view.result?.whole) player.seek(player.timeline.bars[0].measure);
+            practice.quit();
+          }}
+        />
+      )}
 
       {editing && (
         <div className="overlay" role="dialog" aria-modal="true" aria-label="Song bearbeiten">

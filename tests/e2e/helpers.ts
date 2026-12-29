@@ -61,3 +61,35 @@ export async function play(page: Page, total: number, wrong = 0) {
     if (i < 19) await waitForNext(page, before);
   }
 }
+
+/* ---------- Keyboard über MIDI ---------- */
+
+type Midi = { send: (...d: number[]) => void; plug: (on: boolean) => void };
+export const send = (page: Page, midi: number) => page.evaluate((m) => (window as unknown as { midi: Midi }).midi.send(0x90, m, 80), midi);
+export const plug = (page: Page, on: boolean) => page.evaluate((o) => (window as unknown as { midi: Midi }).midi.plug(o), on);
+
+/** Ersetzt Web MIDI im Browser durch ein Keyboard, das der Test spielt. "none" = Browser ohne MIDI */
+export async function fakeMidi(page: Page, mode: "ok" | "denied" | "none") {
+  await page.addInitScript((mode) => {
+    if (mode === "none") {
+      delete (Navigator.prototype as unknown as Record<string, unknown>).requestMIDIAccess;
+      return;
+    }
+    const input = { name: "Testkeyboard", state: "connected", onmidimessage: null as null | ((e: unknown) => void) };
+    const access = { inputs: new Map([["1", input]]), onstatechange: null as null | (() => void) };
+    Object.defineProperty(navigator, "requestMIDIAccess", {
+      configurable: true,
+      value: async () => {
+        if (mode === "denied") throw new DOMException("nein", "NotAllowedError");
+        return access;
+      },
+    });
+    (window as unknown as { midi: Midi }).midi = {
+      send: (...d) => input.onmidimessage?.({ data: new Uint8Array(d) }),
+      plug: (on) => {
+        input.state = on ? "connected" : "disconnected";
+        access.onstatechange?.();
+      },
+    };
+  }, mode);
+}
