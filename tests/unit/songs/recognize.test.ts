@@ -44,11 +44,15 @@ describe("PDF-Erkennung", () => {
   it("fragt nach, wenn nicht zu jedem Bild ein System zurückkommt", async () => {
     const two = { ...good, systeme: [good.systeme[0], good.systeme[0]] };
     await start((n) => ({ json: n ? two : good }));
-    expect((await recognizePage(images, hint)).systeme).toHaveLength(2);
-    // bleibt es dabei, zählt die letzte Antwort
+    const whole = await recognizePage(images, hint);
+    expect(whole.systeme).toHaveLength(2);
+    expect(whole.unvollstaendig).toBeUndefined();
+    // bleibt es dabei, zählt die letzte Antwort, aber mit Vermerk
     await api.close();
     await start(() => ({ json: good }));
-    expect((await recognizePage(images, hint)).systeme).toHaveLength(1);
+    const partial = await recognizePage(images, hint);
+    expect(partial.systeme).toHaveLength(1);
+    expect(partial.unvollstaendig).toBe(true);
     expect(api.requests).toHaveLength(2);
   });
 

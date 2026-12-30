@@ -18,6 +18,17 @@ describe("MusicXML einlesen", () => {
     ]);
   });
 
+  it("rückt bei Stichnoten die Zeit weiter, ohne sie mitzuspielen", () => {
+    const cue = (n: string) => n.replace("<note>", "<note><cue/>");
+    const lh = backup(4) + note("C", 3, 4, { staff: 2, voice: 5 });
+    const chord = cue(note("E", 5, 1)).replace("<cue/>", "<cue/><chord/>");
+    const front = parse(doc([attrs() + cue(note("C", 5, 1)) + chord + cue(note("D", 5, 1)) + note("E", 5, 1) + note("F", 5, 1) + lh]));
+    expect(front.notes.filter((n) => n.hand === "rh").map((n) => [n.midi, n.onset / TPQ])).toEqual([[76, 2], [77, 3]]);
+    // Stichnoten am Ende füllen den Takt mit: nichts zu beanstanden
+    const back = parse(doc([attrs() + bar(), note("E", 5, 2) + cue(note("C", 5, 2)) + lh, bar()]));
+    expect(suspiciousMeasures(back)).toEqual([]);
+  });
+
   it("öffnet komprimierte .mxl-Dateien", () => {
     const zip = zipSync({
       "META-INF/container.xml": strToU8('<container><rootfiles><rootfile full-path="lied.xml"/></rootfiles></container>'),

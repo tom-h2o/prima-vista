@@ -31,6 +31,11 @@ describe("Erkannte Seiten zu MusicXML", () => {
     ]);
   });
 
+  it("merkt sich Seiten, auf denen Zeilen fehlen können", () => {
+    const { systems } = build(page([sys([m()]), sys([m()])], { unvollstaendig: true }), page([sys([m()])]));
+    expect(systems.map((s) => s.incomplete)).toEqual([true, true, undefined]);
+  });
+
   it("rundet Triolen genau und fasst sie zusammen", () => {
     const { score, xml } = build(page([sys([m({ rechts: [[n(["C5"], 0.333), n(["D5"], 0.333), n(["E5"], 0.333), n(["F5"], 3)]] })])]));
     expect(score.notes.slice(0, 4).map((x) => x.duration)).toEqual([320, 320, 320, 3 * TPQ]);

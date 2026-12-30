@@ -1,28 +1,26 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "@/components/AppProvider";
 import { IconBack, IconExport, IconLoop, IconPause, IconPencil, IconPlay, IconStop, IconToStart } from "@/components/Icons";
 import { useMidi } from "@/components/useMidi";
 import { KEY_RANGES } from "@/lib/midi";
-import { deleteSong, patchSong } from "@/lib/songs/api";
+import { patchSong } from "@/lib/songs/api";
 import { parseScore } from "@/lib/songs/score";
 import { parseXml } from "@/lib/songs/xml";
 import { clampTempo, MAX_TEMPO, MIN_TEMPO, type Song, type SongSettings, type SongSpot } from "@/lib/types";
+import { EditDialog } from "./EditDialog";
 import { ExportDialog } from "./ExportDialog";
 import { PracticeMarks, PracticeResult, PracticeStrip } from "./PlayAlongParts";
 import { PlayMarker } from "./PlayMarker";
 import { ScoreView } from "./ScoreView";
-import { SongFields } from "./SongFields";
 import { usePlayAlong } from "./usePlayAlong";
 import { bpmAt, useSongPlayer } from "./useSongPlayer";
 
 type Loop = { from: number; to: number } | null;
 
 export function PlayerScreen({ song }: { song: Song }) {
-  const router = useRouter();
   const doc = useMemo(() => parseXml(song.xml), [song.xml]);
   const score = useMemo(() => parseScore(doc), [doc]);
   const [names, setNames] = useState({ title: song.title, composer: song.composer ?? "" });
@@ -36,7 +34,6 @@ export function PlayerScreen({ song }: { song: Song }) {
     practice.quit();
     setDialog(d);
   };
-  const [error, setError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<"listen" | "play">("listen");
   const playAlong = mode === "play";
@@ -270,45 +267,15 @@ export function PlayerScreen({ song }: { song: Song }) {
       {dialog === "export" && <ExportDialog songId={song.id} doc={doc} names={names} hasFile={song.hasFile} onClose={() => setDialog(null)} />}
 
       {dialog === "edit" && (
-        <div className="overlay" role="dialog" aria-modal="true" aria-label="Song bearbeiten">
-          <form
-            className="glass card song-form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              try {
-                await patchSong(song.id, names);
-                setDialog(null);
-                setError(null);
-              } catch (err) {
-                setError((err as Error).message);
-              }
-            }}
-          >
-            <h2>Song bearbeiten</h2>
-            <SongFields value={names} onChange={setNames} />
-            {error && <p className="error" role="alert">{error}</p>}
-            <div className="actions">
-              <button type="submit" className="glass-button glass-button--primary" disabled={!names.title.trim()}>Speichern</button>
-              <Link href={`/songs/${song.id}/pruefen`} className="glass-button">Noten prüfen</Link>
-              <button
-                type="button"
-                className="glass-button song-delete"
-                onClick={async () => {
-                  if (!confirm(`„${song.title}“ endgültig löschen?`)) return;
-                  try {
-                    await deleteSong(song.id);
-                    router.push("/songs");
-                  } catch (err) {
-                    setError((err as Error).message);
-                  }
-                }}
-              >
-                Löschen
-              </button>
-              <button type="button" className="glass-button" onClick={() => setDialog(null)}>Schließen</button>
-            </div>
-          </form>
-        </div>
+        <EditDialog
+          songId={song.id}
+          names={names}
+          onSaved={(n) => {
+            setNames(n);
+            setDialog(null);
+          }}
+          onClose={() => setDialog(null)}
+        />
       )}
     </main>
   );

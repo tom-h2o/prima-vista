@@ -1744,6 +1744,9 @@ a {
   color: var(--good);
   font-weight: 600;
 }
+.review-ok--open {
+  color: var(--ink-2);
+}
 .link-button {
   border: 0;
   padding: 0;

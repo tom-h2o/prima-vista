@@ -8,6 +8,7 @@ process.env.SONG_FILES_DIR = mkdtempSync(path.join(tmpdir(), "songs-"));
 delete process.env.DATABASE_URL;
 const repo = await import("@/lib/server/songs");
 const files = await import("@/lib/server/files");
+const { db } = await import("@/lib/server/db");
 
 const xml = '<?xml version="1.0"?><score-partwise><part id="P1"/></score-partwise>';
 const base = { title: " Mein Lied ", composer: "", source: "musicxml", xml };
@@ -54,6 +55,34 @@ describe("Songs speichern", () => {
     expect(await repo.discardUpload(key)).toBe(false);
     await repo.deleteSong(s.id);
     expect(await files.openFile(key)).toBeNull();
+  });
+
+  const pdf = (title: string, k: string) => repo.validateSong({ ...base, title, source: "pdf", file: { key: k, name: "lied.pdf" }, systems: [{ page: 0, system: 0, from: 0, to: 3, legible: true, incomplete: true }] })!;
+
+  it("legt einen Song mit derselben Datei nur einmal an, auch bei gleichzeitigem Senden", async () => {
+    const k = "songs/22222222-2222-4222-8222-222222222222.pdf";
+    const first = await repo.createSong(pdf("Mit Tippfeler", k));
+    const again = await repo.createSong(pdf("Mit Tippfehler", k));
+    expect(again.id).toBe(first.id);
+    expect(again.title).toBe("Mit Tippfehler");
+    expect(again.systems[0].incomplete).toBe(true);
+    const k2 = k.replaceAll("2", "3");
+    const both = await Promise.all([repo.createSong(pdf("Zugleich", k2)), repo.createSong(pdf("Zugleich", k2))]);
+    expect(both[0].id).toBe(both[1].id);
+    expect((await repo.listSongs()).filter((s) => s.title === "Zugleich")).toHaveLength(1);
+  });
+
+  it("behält die Originaldatei, solange ein anderer Song sie nutzt", async () => {
+    // Doppelte Einträge aus der Zeit, als das Anlegen sie noch zuließ
+    const k = "songs/44444444-4444-4444-8444-444444444444.pdf";
+    await files.saveLocal(k, new Uint8Array([1]));
+    const a = await repo.createSong(pdf("Doppelt", k));
+    const q = await db();
+    const [{ id }] = await q("insert into songs (title, source, xml, file_key) select title, source, xml, file_key from songs where id = $1::bigint returning id::float8 as id", [a.id]);
+    await repo.deleteSong(a.id);
+    expect(await files.openFile(k)).not.toBeNull();
+    await repo.deleteSong(Number(id));
+    expect(await files.openFile(k)).toBeNull();
   });
 
   it("verlangt auf Vercel einen Blob-Speicher", () => {

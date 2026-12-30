@@ -49,7 +49,16 @@ export function crop(canvas: HTMLCanvasElement, box: SystemBox): HTMLCanvasEleme
   return out;
 }
 
-export const toJpeg = (canvas: HTMLCanvasElement) => canvas.toDataURL("image/jpeg", 0.85);
+export function toJpeg(canvas: HTMLCanvasElement, quality = 0.85, scale = 1): string {
+  if (scale === 1) return canvas.toDataURL("image/jpeg", quality);
+  const small = document.createElement("canvas");
+  small.width = Math.round(canvas.width * scale);
+  small.height = Math.round(canvas.height * scale);
+  small.getContext("2d")!.drawImage(canvas, 0, 0, small.width, small.height);
+  const url = small.toDataURL("image/jpeg", quality);
+  release(small);
+  return url;
+}
 
 /** Gibt den Speicher sofort frei, Safari hält ihn sonst lange fest. */
 export const release = (canvas: HTMLCanvasElement) => {

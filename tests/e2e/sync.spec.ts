@@ -55,6 +55,24 @@ test("eine Offline-Runde geht nicht verloren, während ältere nachgesendet werd
   expect((await getStats(page)).rounds).toBe(before + 2);
 });
 
+test("bei zähem Netz erscheint das Ergebnis trotzdem und wird nachgetragen", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/rounds**", async (r) => {
+    await held;
+    await r.continue();
+  });
+  await start(page);
+  await play(page, 20);
+  const results = page.getByTestId("results");
+  await expect(results).toContainText("wird später übertragen", { timeout: 8_000 });
+  await expect(results.getByTestId("result-score")).toHaveText("20 / 20");
+  release();
+  await expect(results).not.toContainText("wird später übertragen");
+  await expect(results).not.toContainText("nicht gespeichert");
+  expect(await queueLength(page)).toBe(0);
+});
+
 test("ohne erreichbaren Server erscheint ein Hinweis statt einer leeren Seite", async ({ page }) => {
   await page.evaluate(() => localStorage.clear());
   await page.route("**/api/state**", (r) => r.fulfill({ status: 500, json: {} }));

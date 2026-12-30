@@ -29,7 +29,7 @@ function readSystems(v: unknown): SystemRange[] {
   if (!Array.isArray(v)) return [];
   return v.filter(isObj).flatMap((s) => {
     const n = [s.page, s.system, s.from, s.to].map(Number);
-    return n.every((x) => Number.isInteger(x) && x >= 0) ? [{ page: n[0], system: n[1], from: n[2], to: n[3], legible: s.legible !== false }] : [];
+    return n.every((x) => Number.isInteger(x) && x >= 0) ? [{ page: n[0], system: n[1], from: n[2], to: n[3], legible: s.legible !== false, ...(s.incomplete === true && { incomplete: true }) }] : [];
   });
 }
 
@@ -126,13 +126,23 @@ export async function songFile(id: number): Promise<string | null> {
   return (r?.file_key as string | null) ?? null;
 }
 
+/** Eine Originaldatei gehört zu genau einem Song: Kommt dieselbe noch einmal, war beim ersten Mal nur die Antwort verloren. */
 export async function createSong(s: NewSong): Promise<Song> {
   const q = await db();
-  const [r] = await q(
-    `insert into songs (title, composer, source, xml, systems, file_key, file_name)
-     values ($1::text, $2::text, $3::text, $4::text, $5::jsonb, $6::text, $7::text) returning id::float8 as id`,
-    [s.title, s.composer, s.source, s.xml, JSON.stringify(s.systems), s.file?.key ?? null, s.file?.name ?? null],
-  );
+  const insert = `insert into songs (title, composer, source, xml, systems, file_key, file_name)
+     select $1::text, $2::text, $3::text, $4::text, $5::jsonb, $6::text, $7::text`;
+  const params = [s.title, s.composer, s.source, s.xml, JSON.stringify(s.systems), s.file?.key ?? null, s.file?.name ?? null];
+  if (!s.file) {
+    const [r] = await q(`${insert} returning id::float8 as id`, params);
+    return (await getSong(Number(r.id)))!;
+  }
+  await q.atomic([
+    // Gleichzeitige Versuche mit derselben Datei warten aufeinander
+    ["select pg_advisory_xact_lock(hashtext($1::text))", [s.file.key]],
+    ["update songs set title = $2::text, composer = $3::text where file_key = $1::text", [s.file.key, s.title, s.composer]],
+    [`${insert} where not exists (select 1 from songs where file_key = $6::text)`, params],
+  ]);
+  const [r] = await q("select id::float8 as id from songs where file_key = $1::text order by id limit 1", [s.file.key]);
   return (await getSong(Number(r.id)))!;
 }
 
@@ -153,12 +163,12 @@ export async function deleteSong(id: number): Promise<boolean> {
   const q = await db();
   const [r] = await q("delete from songs where id = $1::bigint returning file_key", [id]);
   if (!r) return false;
-  // Der Song ist weg, auch wenn die Datei gerade nicht gelöscht werden kann
-  if (r.file_key) await removeFile(String(r.file_key)).catch((e) => console.error("Originaldatei nicht gelöscht:", e));
+  // Der Song ist weg, auch wenn die Datei gerade nicht gelöscht werden kann. Nutzt sie noch ein anderer, bleibt sie.
+  if (r.file_key) await discardUpload(String(r.file_key)).catch((e) => console.error("Originaldatei nicht gelöscht:", e));
   return true;
 }
 
-/** Räumt eine hochgeladene Datei weg, zu der kein Song entstanden ist. */
+/** Räumt eine hochgeladene Datei weg, die zu keinem Song (mehr) gehört. */
 export async function discardUpload(key: string): Promise<boolean> {
   const q = await db();
   const [used] = await q("select 1 as x from songs where file_key = $1::text", [key]);

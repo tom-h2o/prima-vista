@@ -43,6 +43,7 @@ neonConfig.fetchFunction = async (_url: string, init: { body: string }) => {
 };
 
 const repo = await import("@/lib/server/repo");
+const songs = await import("@/lib/server/songs");
 
 it("speichert über den Neon-Treiber, übernimmt alte Tage und zählt Wiederholungen nur einmal", async () => {
   expect((await repo.getState("2026-06-03")).streak).toBe(2);
@@ -57,4 +58,14 @@ it("speichert über den Neon-Treiber, übernimmt alte Tage und zählt Wiederholu
   expect(stats.total).toEqual({ attempts: 20, correct: 20, avgMs: 900 });
   expect((await repo.saveSettings({ dailyGoalMinutes: 10 }, "2026-06-03")).dailyGoalMinutes).toBe(10);
   expect((await repo.getState("2026-06-03")).streak).toBe(3);
+});
+
+it("legt über den Neon-Treiber einen Song mit derselben Datei nur einmal an", async () => {
+  const song = (title: string) =>
+    songs.validateSong({ title, source: "pdf", xml: "<score-partwise/>", file: { key: "songs/55555555-5555-4555-8555-555555555555.pdf", name: "lied.pdf" }, systems: [{ page: 0, system: 0, from: 0, to: 1, legible: true }] })!;
+  const a = await songs.createSong(song("Erster Versuch"));
+  const b = await songs.createSong(song("Zweiter Versuch"));
+  expect(b.id).toBe(a.id);
+  expect(b).toMatchObject({ title: "Zweiter Versuch", hasFile: true, systems: [{ to: 1 }] });
+  expect(await songs.listSongs()).toHaveLength(1);
 });

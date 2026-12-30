@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconBack, IconPause, IconPlay, IconTrash, IconUndo } from "@/components/Icons";
 import { piano } from "@/lib/audio";
 import { askAgain, holdUnsaved } from "@/lib/access";
-import { patchSong } from "@/lib/songs/api";
+import { dropXml, flushXml, saveXml } from "@/lib/songs/saveXml";
 import { deleteNote, markChecked, setDuration, toneName, transposeNote } from "@/lib/songs/edit";
 import { parseScore, suspiciousMeasures, TPQ } from "@/lib/songs/score";
 import { noteType } from "@/lib/songs/values";
@@ -24,52 +25,57 @@ const LENGTHS: [string, string, number][] = [
   ["Sechzehntel", "1/16", 0.25],
 ];
 
+interface Selection {
+  measure: number;
+  note: number | null;
+}
+
 export function ReviewScreen({ song }: { song: Song }) {
+  const router = useRouter();
+  const back = `/songs/${song.id}`;
   const [xml, setXml] = useState(song.xml);
-  const [undo, setUndo] = useState<string[]>([]);
-  const [selected, setSelected] = useState<{ measure: number; note: number | null }>({ measure: 0, note: null });
+  const [selected, setSelected] = useState<Selection>({ measure: 0, note: null });
+  /** Frühere Fassungen samt Auswahl: Die Nummern der Noten gelten nur für ihre eigene Fassung */
+  const [undo, setUndo] = useState<{ xml: string; selected: Selection }[]>([]);
   const [status, setStatus] = useState<"" | "saving" | "error">("");
   const doc = useMemo(() => parseXml(xml), [xml]);
   const score = useMemo(() => parseScore(doc), [doc]);
   const flagged = useMemo(() => suspiciousMeasures(score), [score]);
   const scroller = useRef<HTMLDivElement>(null);
-  const player = useSongPlayer(score, null, song.settings);
+  // Geprüft wird das ganze Stück, auch wenn beim Üben eine Hand ausgeschaltet war
+  const player = useSongPlayer(score, null, { tempo: song.settings.tempo, rh: true, lh: true });
 
-  // Speichert immer den neuesten Stand, nie zwei Anfragen gleichzeitig
-  const queue = useRef<{ next: string | null; running: boolean }>({ next: null, running: false });
-  const store = useCallback(
-    async (value: string) => {
-      const q = queue.current;
-      q.next = value;
-      if (q.running) return;
-      q.running = true;
-      setStatus("saving");
-      try {
-        while (q.next !== null) {
-          const now: string = q.next;
-          q.next = null;
-          try {
-            await patchSong(song.id, { xml: now });
-          } catch (e) {
-            q.next ??= now;
-            throw e;
-          }
-        }
-        setStatus("");
-      } catch {
-        setStatus("error");
-        askAgain();
-      }
-      q.running = false;
-    },
-    [song.id],
-  );
+  const store = useCallback(async (saving: Promise<void>) => {
+    setStatus("saving");
+    try {
+      await saving;
+      setStatus("");
+      return true;
+    } catch {
+      setStatus("error");
+      askAgain();
+      return false;
+    }
+  }, []);
 
   useEffect(() => (status ? holdUnsaved() : undefined), [status]);
 
   const change = (value: string) => {
     setXml(value);
-    void store(value);
+    void store(saveXml(song.id, value));
+  };
+  const [leaving, setLeaving] = useState(false);
+  /** „Fertig“ und Zurück warten, bis die letzte Korrektur gespeichert ist. */
+  const leave = async (e: { preventDefault: () => void }) => {
+    if (!status) return;
+    e.preventDefault();
+    if (leaving) return;
+    setLeaving(true);
+    if (await store(flushXml(song.id))) return router.push(back);
+    setLeaving(false);
+    if (!confirm("Die letzte Änderung konnte nicht gespeichert werden. Seite trotzdem verlassen? Die Änderung geht dann verloren.")) return;
+    dropXml(song.id);
+    router.push(back);
   };
   const edit = (fn: (d: Document) => void) => {
     const copy = parseXml(xml);
@@ -80,8 +86,15 @@ export function ReviewScreen({ song }: { song: Song }) {
     } catch {
       return; // die letzte Note darf nicht verschwinden
     }
-    setUndo((u) => [...u.slice(-49), xml]);
+    setUndo((u) => [...u.slice(-49), { xml, selected }]);
     change(next);
+  };
+
+  const takeBack = () => {
+    const last = undo.at(-1)!;
+    change(last.xml);
+    setSelected(last.selected);
+    setUndo((u) => u.slice(0, -1));
   };
 
   const { seek } = player;
@@ -102,7 +115,9 @@ export function ReviewScreen({ song }: { song: Song }) {
   const shape = note && noteType(note.duration);
   const system = song.systems.find((s) => selected.measure >= s.from && selected.measure <= s.to);
   const blurry = song.systems.filter((s) => !s.legible);
+  const incomplete = [...new Set(song.systems.filter((s) => s.incomplete).map((s) => s.page + 1))];
   const [hintSeen, setHintSeen] = useState(false);
+  const [gapSeen, setGapSeen] = useState(false);
   const nextFlag = flagged.find((i) => i > selected.measure) ?? flagged[0];
   const transpose = (by: number) => {
     edit((d) => transposeNote(d, note!.index, by));
@@ -113,7 +128,7 @@ export function ReviewScreen({ song }: { song: Song }) {
   return (
     <main className="song-screen">
       <header className="song-bar">
-        <Link href={`/songs/${song.id}`} className="glass-button glass-button--icon" aria-label="Zum Song">
+        <Link href={back} onNavigate={leave} className="glass-button glass-button--icon" aria-label="Zum Song">
           <IconBack />
         </Link>
         <h1>
@@ -132,22 +147,30 @@ export function ReviewScreen({ song }: { song: Song }) {
           >
             {flagged.length} {flagged.length === 1 ? "Takt" : "Takte"} ansehen
           </button>
+        ) : incomplete.length > 0 ? (
+          <span className="review-ok review-ok--open">Es können Takte fehlen</span>
         ) : (
           <span className="review-ok">Alle Takte gehen auf</span>
         )}
-        <button type="button" className="glass-button glass-button--icon" aria-label="Rückgängig" disabled={!undo.length} onClick={() => { change(undo.at(-1)!); setUndo((u) => u.slice(0, -1)); }}>
+        <button type="button" className="glass-button glass-button--icon" aria-label="Rückgängig" disabled={!undo.length} onClick={takeBack}>
           <IconUndo />
         </button>
         <button type="button" className="glass-button glass-button--icon" aria-label={player.playing ? "Pause" : "Anhören"} onClick={player.toggle}>
           {player.playing ? <IconPause /> : <IconPlay />}
         </button>
-        <Link href={`/songs/${song.id}`} className="glass-button glass-button--primary">Fertig</Link>
+        <Link href={back} onNavigate={leave} aria-disabled={leaving} className="glass-button glass-button--primary">{leaving ? "Speichert …" : "Fertig"}</Link>
       </header>
 
       {status === "error" && (
         <div className="notice" role="alert">
           Die letzte Änderung ist noch nicht gespeichert.{" "}
-          <button type="button" className="link-button" onClick={() => void store(queue.current.next ?? xml)}>Erneut versuchen</button>
+          <button type="button" className="link-button" onClick={() => void store(flushXml(song.id))}>Erneut versuchen</button>
+        </div>
+      )}
+      {incomplete.length > 0 && !gapSeen && (
+        <div className="notice">
+          {incomplete.length === 1 ? `Seite ${incomplete[0]} wurde` : `Die Seiten ${incomplete.join(", ")} wurden`} vielleicht nicht vollständig gelesen. Vergleiche mit dem Original. Fehlen Takte, lies das PDF noch einmal ein.{" "}
+          <button type="button" className="link-button" onClick={() => setGapSeen(true)}>Verstanden</button>
         </div>
       )}
       {blurry.length > 0 && !hintSeen && (
@@ -158,7 +181,7 @@ export function ReviewScreen({ song }: { song: Song }) {
       )}
 
       <div className="review-panes">
-        {song.hasFile && system && <OriginalStrip songId={song.id} page={system.page} system={system.system} at={(selected.measure - system.from) / (system.to - system.from + 1)} />}
+        {song.hasFile && system && <OriginalStrip songId={song.id} page={system.page} system={system.incomplete ? null : system.system} at={(selected.measure - system.from) / (system.to - system.from + 1)} />}
         <div className="glass song-sheet" ref={scroller}>
           <ScoreView doc={doc} score={score} onPick={select}>
             {(l) => {
