@@ -20,6 +20,8 @@ import type { Answer, Mode } from "@/lib/types";
 const CORRECT_DELAY = 220;
 const WRONG_DELAY = 1500;
 const MAX_ANSWER_MS = 15000;
+/** So lange wartet das Ergebnis auf den Server. Gemerkt ist die Runde da schon. */
+const SAVE_PATIENCE_MS = 3000;
 
 type Phase = "ready" | "running" | "saving" | "done";
 
@@ -92,7 +94,7 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
       const activeMs = Math.round(clock.current?.tick(performance.now()) ?? 0);
       const durationMs = mode === "timed" && completed ? TIMED_SECONDS * 1000 : activeMs;
       if (showResults) setPhase("saving");
-      const outcome = await submitRound({
+      const sending = submitRound({
         mode,
         level: levelId,
         durationMs,
@@ -101,8 +103,12 @@ export function Practice({ levelId, mode }: { levelId: number; mode: Mode }) {
         answers: list,
       });
       if (!showResults) return;
+      const late: SubmitOutcome = { status: "queued" };
+      const outcome = await Promise.race([sending, new Promise<SubmitOutcome>((ok) => setTimeout(ok, SAVE_PATIENCE_MS, late))]);
       setSummary({ answers: list, outcome });
       setPhase("done");
+      // Kommt die Antwort doch noch, trägt sie Rekord und neues Level nach
+      if (outcome === late) void sending.then((o) => setSummary((s) => (s?.answers === list ? { ...s, outcome: o } : s)));
     },
     [levelId, mode, submitRound],
   );

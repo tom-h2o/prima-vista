@@ -36,6 +36,8 @@ export interface PageResult {
   akkordschreibweise: Spelling;
   tempo: number | null;
   systeme: SystemResult[];
+  /** Es kamen nicht so viele Systeme zurück, wie Bilder gesendet wurden (setzt der Server) */
+  unvollstaendig?: boolean;
 }
 
 /** Welche Takte in welchem Notensystem des Originals stehen. */
@@ -45,6 +47,8 @@ export interface SystemRange {
   from: number;
   to: number;
   legible: boolean;
+  /** Auf dieser Seite können Zeilen fehlen, `system` passt dann nicht sicher zum Original */
+  incomplete?: boolean;
 }
 
 const obj = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
@@ -245,7 +249,7 @@ export function buildFromPages(pages: PageResult[]): { xml: string; systems: Sys
   pages.forEach((p, page) =>
     p.systeme.forEach((s, system) => {
       if (!s.takte.length) return;
-      systems.push({ page, system, from: measures.length, to: measures.length + s.takte.length - 1, legible: s.lesbar });
+      systems.push({ page, system, from: measures.length, to: measures.length + s.takte.length - 1, legible: s.lesbar, ...(p.unvollstaendig && { incomplete: true }) });
       for (const t of s.takte) measures.push({ t, key: s.vorzeichen });
     }),
   );

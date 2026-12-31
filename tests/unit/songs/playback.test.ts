@@ -26,6 +26,12 @@ describe("Ablauf", () => {
     expect(order([bar(), e1, e2, bar()])).toEqual([1, 2, 1, 3, 4]);
     expect(order([bar(), e1, e2, bar() + back, bar()])).toEqual([1, 2, 1, 3, 4, 4, 5]);
   });
+  it("behandelt eine Klammer ohne Nummer wie keine", () => {
+    for (const number of ["", " "]) {
+      const e = left(`<ending number="${number}" type="start"/>`) + bar() + right(`<ending number="${number}" type="stop"/><repeat direction="backward"/>`);
+      expect(order([bar(), e, bar()])).toEqual([1, 2, 1, 2, 3]);
+    }
+  });
   it("spielt D.C. al Fine ohne die Wiederholung noch einmal", () => {
     expect(order([bar(), bar() + words("Fine") + back, bar() + words("D.C. al Fine")])).toEqual([1, 2, 1, 2, 3, 1, 2]);
   });

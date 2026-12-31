@@ -144,13 +144,18 @@ export function parseScore(doc: Document): Score {
             break;
           case "note": {
             const idx = index.get(c);
-            if (idx === undefined) break;
             const d = num(c, "duration");
             if (!kid(c, "chord")) {
               chordOnset = cursor;
               cursor += d;
             }
             const hand: Hand = all.length > 1 ? (partNo === 0 ? "rh" : "lh") : (num(c, "staff") || 1) === 1 ? "rh" : "lh";
+            if (idx === undefined) {
+              // Stichnoten erklingen nicht, füllen aber den Takt; Vorschlagsnoten haben keine Dauer
+              m.extent[hand] = Math.max(m.extent[hand], ticks(cursor));
+              end = Math.max(end, ticks(cursor));
+              break;
+            }
             const onset = ticks(chordOnset);
             const duration = ticks(chordOnset + d) - onset;
             notes.push({ index: idx, measure: i, hand, voice: text(c, "voice") || "1", onset, duration, midi: midiOf(c), tieStart: hasTie(c, "start"), tieStop: hasTie(c, "stop") });
@@ -169,7 +174,11 @@ export function parseScore(doc: Document): Score {
             if (rep?.getAttribute("direction") === "forward") m.repeatStart = true;
             if (rep?.getAttribute("direction") === "backward") m.repeatEnd = Number(rep.getAttribute("times")) || 2;
             const e = kid(c, "ending");
-            if (e?.getAttribute("type") === "start") m.ending = (e.getAttribute("number") ?? "").split(/[^\d]+/).map(Number).filter(Boolean);
+            if (e?.getAttribute("type") === "start") {
+              // MusicXML erlaubt eine Klammer ohne Nummer; sie gilt in jedem Durchgang
+              const passes = (e.getAttribute("number") ?? "").split(/[^\d]+/).map(Number).filter(Boolean);
+              if (passes.length) m.ending = passes;
+            }
             if (kid(c, "segno")) m.segno = true;
             if (kid(c, "coda")) m.coda = m.coda ?? ticks(cursor);
             break;

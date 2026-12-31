@@ -7,6 +7,7 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { IconBack } from "@/components/Icons";
 import { askAgain, holdUnsaved } from "@/lib/access";
 import { createSong, discardOriginal, listSongs, recognize, uploadOriginal } from "@/lib/songs/api";
+import { fitImages } from "@/lib/songs/fitImages";
 import { crop, MAX_PAGES, openPdf, release, renderPage, toJpeg } from "@/lib/songs/pdf";
 import { parseScore } from "@/lib/songs/score";
 import { buildFromPages, type PageResult } from "@/lib/songs/transcript";
@@ -37,6 +38,11 @@ async function readFile(file: File): Promise<Picked> {
 export function NewSong() {
   const router = useRouter();
   const [names, setNames] = useState({ title: "", composer: "" });
+  /** Während des Lesens darf man die Namen noch ändern, es gilt der letzte Stand */
+  const latest = useRef(names);
+  useEffect(() => {
+    latest.current = names;
+  }, [names]);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [list, setList] = useState<SongList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,13 +95,15 @@ export function NewSong() {
       // Seite verlassen: keine weiteren Seiten bezahlen
       if (work.current.left) throw new Error("Abgebrochen");
       const img = await renderPage(p.pdf, i);
-      const images = img.boxes.map((b) => {
-        const c = crop(img.canvas, b);
-        const data = toJpeg(c).split(",")[1];
-        release(c);
-        return { data, staves: b.staves };
-      });
+      const strips = img.boxes.map((b) => crop(img.canvas, b));
       release(img.canvas);
+      let data: string[];
+      try {
+        data = fitImages((quality, scale) => strips.map((c) => toJpeg(c, quality, scale).split(",")[1]));
+      } finally {
+        strips.forEach(release);
+      }
+      const images = data.map((d, k) => ({ data: d, staves: img.boxes[k].staves }));
       const first = pages.get(0)?.systeme[0];
       pages.set(i, await recognize(images, { taktart: first?.takte[0]?.taktart ?? null, vorzeichen: first?.vorzeichen ?? null }));
       setDonePages(pages.size);
@@ -134,7 +142,7 @@ export function NewSong() {
       const { xml, systems } = buildFromPages(await readPages(picked));
       if (work.current.left) return;
       setBusy("Song wird gespeichert …");
-      const song = await createSong({ ...names, source: "pdf", xml, systems, file: { key: work.current.key, name: picked.file.name } });
+      const song = await createSong({ title: latest.current.title.trim() || names.title, composer: latest.current.composer, source: "pdf", xml, systems, file: { key: work.current.key, name: picked.file.name } });
       work.current.key = null;
       router.replace(`/songs/${song.id}/pruefen`);
     } catch (err) {

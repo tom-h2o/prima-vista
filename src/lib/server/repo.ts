@@ -1,6 +1,6 @@
 import "server-only";
 import { db, type Statement } from "./db";
-import { updateStat } from "../adaptive";
+import { statStep } from "../adaptive";
 import { computeStreak, bestStreak, addDays } from "../dates";
 import { getLevel, itemKey, MAX_LEVEL, UNLOCK_THRESHOLD, FIXED_COUNT } from "../levels";
 import type { Clef } from "../notes";
@@ -161,7 +161,7 @@ export const addPracticeTime = async (localDate: string, ms: number) => practice
 export async function saveRound(round: RoundInput, today: string = round.localDate): Promise<RoundResult & { state: AppState }> {
   const q = await db();
   const clientId = round.id ?? crypto.randomUUID();
-  const [progress, noteStats] = await Promise.all([getProgress(), getNoteStats()]);
+  const progress = await getProgress();
   const correctCount = round.answers.filter((a) => a.correct).length;
   const previousRecord = progress.records[String(round.level)] ?? null;
 
@@ -183,20 +183,20 @@ export async function saveRound(round: RoundInput, today: string = round.localDa
     });
     statements.push([`insert into answers (round_id, clef, note, pressed, correct, time_ms) values ${values.join(",")}`, params]);
 
-    // Notenstatistik fortschreiben
-    const stats = new Map(noteStats.map((s) => [itemKey(s), s]));
-    const touched = new Map<string, NoteStat>();
-    for (const a of round.answers) {
-      const key = itemKey(a);
-      touched.set(key, updateStat(touched.get(key) ?? stats.get(key), a, a.correct, a.timeMs));
-    }
-    for (const s of touched.values()) {
+    // Notenstatistik fortschreiben. Die Datenbank rechnet selbst weiter, damit gleichzeitige Runden sich nicht
+    // überschreiben; die feste Reihenfolge verhindert, dass sie sich gegenseitig blockieren.
+    const byNote = new Map<string, RoundInput["answers"]>();
+    for (const a of round.answers) byNote.set(itemKey(a), [...(byNote.get(itemKey(a)) ?? []), a]);
+    for (const key of [...byNote.keys()].sort()) {
+      const mine = byNote.get(key)!;
+      const { fresh, error, time } = statStep(mine[0], mine);
       statements.push([
         `insert into note_stats (clef, note, attempts, correct, total_time_ms, error_avg, time_avg)
          values ($1, $2, $3, $4, $5, $6, $7)
-         on conflict (clef, note) do update set attempts = excluded.attempts, correct = excluded.correct,
-           total_time_ms = excluded.total_time_ms, error_avg = excluded.error_avg, time_avg = excluded.time_avg`,
-        [s.clef, s.midi, s.attempts, s.correct, Math.round(s.totalTimeMs), s.errorAvg, s.timeAvg],
+         on conflict (clef, note) do update set attempts = note_stats.attempts + excluded.attempts,
+           correct = note_stats.correct + excluded.correct, total_time_ms = note_stats.total_time_ms + excluded.total_time_ms,
+           error_avg = note_stats.error_avg * $8::float8 + $9::float8, time_avg = note_stats.time_avg * $10::float8 + $11::float8`,
+        [fresh.clef, fresh.midi, fresh.attempts, fresh.correct, Math.round(fresh.totalTimeMs), fresh.errorAvg, fresh.timeAvg, error.keep, error.add, time.keep, time.add],
       ]);
     }
   }
@@ -215,8 +215,11 @@ export async function saveRound(round: RoundInput, today: string = round.localDa
   }
   const newRecord = round.completed && round.mode === "timed" && correctCount > 0 && (previousRecord === null || correctCount > previousRecord);
   if (newRecord) {
-    const records = { ...progress.records, [String(round.level)]: correctCount };
-    statements.push(["update progress set records = $1::jsonb where id = 1", [JSON.stringify(records)]]);
+    statements.push([
+      `update progress set records = records || jsonb_build_object($1::text, $2::int)
+        where id = 1 and coalesce((records->>$1::text)::int, 0) < $2::int`,
+      [String(round.level), correctCount],
+    ]);
   }
 
   try {

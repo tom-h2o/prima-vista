@@ -88,7 +88,8 @@ export function useSongPlayer(score: Score, loop: { from: number; to: number } |
       piano.unlock();
       const mine = ++wanted.current;
       setLoading(true);
-      await piano.preload();
+      // Bei zähem Netz lieber mit dem Ersatzklang anfangen als gar nicht
+      await Promise.race([piano.preload(), new Promise((ok) => setTimeout(ok, 6000))]);
       if (mine !== wanted.current) return;
       setLoading(false);
       const { t, measure } = start.current;

@@ -5,15 +5,22 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { appFetch } from "@/lib/access";
 import { crop, openPdf, release, renderPage, toJpeg } from "@/lib/songs/pdf";
 
-/** Zeigt die Zeile des Original-PDFs, in der der gewählte Takt steht. at = ungefähre Stelle in der Zeile (0 bis 1) */
-export function OriginalStrip({ songId, page, system, at }: { songId: number; page: number; system: number; at: number }) {
+/**
+ * Zeigt die Zeile des Original-PDFs, in der der gewählte Takt steht, oder alle Zeilen der Seite (system null), wenn
+ * die Zuordnung unsicher ist. at = ungefähre Stelle in der Zeile (0 bis 1)
+ */
+export function OriginalStrip({ songId, page, system, at }: { songId: number; page: number; system: number | null; at: number }) {
   const pdf = useRef<Promise<PDFDocumentProxy> | null>(null);
   const pages = useRef(new Map<number, Promise<string[]>>());
-  const [src, setSrc] = useState<string | null>(null);
+  const [src, setSrc] = useState<string[]>([]);
   const [error, setError] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let gone = false;
+    // Nie eine alte Zeile neben einem anderen Takt stehen lassen
+    setSrc([]);
+    setError(false);
     const load = async () => {
       pdf.current ??= appFetch(`/api/songs/${songId}/file`).then(async (r) => {
         if (!r.ok) throw new Error("Original fehlt");
@@ -35,16 +42,22 @@ export function OriginalStrip({ songId, page, system, at }: { songId: number; pa
           }),
         );
       const strips = await pages.current.get(page)!;
-      if (!gone) setSrc(strips[Math.min(system, strips.length - 1)]);
+      if (!gone) setSrc(system === null ? strips : [strips[Math.min(system, strips.length - 1)]]);
+    };
+    // Merkt sich Seiten, aber keine Fehlschläge
+    const forget = () => {
+      pages.current.delete(page);
+      pdf.current?.catch(() => (pdf.current = null));
     };
     load().catch((e) => {
       console.error(e);
+      forget();
       if (!gone) setError(true);
     });
     return () => {
       gone = true;
     };
-  }, [songId, page, system]);
+  }, [songId, page, system, attempt]);
 
   // Ist die Zeile breiter als der Platz, zum gewählten Takt schieben
   const box = useRef<HTMLDivElement>(null);
@@ -56,8 +69,20 @@ export function OriginalStrip({ songId, page, system, at }: { songId: number; pa
 
   return (
     <div className="original" ref={box}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      {src ? <img src={src} onLoad={align} alt={`Original, Seite ${page + 1}, Zeile ${system + 1}`} /> : <p className="empty">{error ? "Das Original lässt sich nicht anzeigen." : "Original wird geladen …"}</p>}
+      {src.map((url, i) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={i} src={url} onLoad={align} alt={`Original, Seite ${page + 1}, Zeile ${(system ?? i) + 1}`} />
+      ))}
+      {!src.length && (
+        <p className="empty">
+          {error ? "Das Original lässt sich nicht anzeigen. " : "Original wird geladen …"}
+          {error && (
+            <button type="button" className="link-button" onClick={() => setAttempt((n) => n + 1)}>
+              Erneut versuchen
+            </button>
+          )}
+        </p>
+      )}
     </div>
   );
 }

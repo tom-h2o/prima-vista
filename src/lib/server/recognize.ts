@@ -104,7 +104,8 @@ export async function recognizePage(images: SystemImage[], hint: Hint): Promise<
       const r = await ask(client, process.env.ANTHROPIC_MODEL!, images, hint);
       // Fehlt ein System, wären Takte verloren und die Prüfansicht zeigte die falsche Zeile
       if (r && (images[0].staves === 0 || r.systeme.length === images.length)) return r;
-      last = r ?? last;
+      // Lieber mit Vermerk weitergeben als eine bezahlte Seite wegwerfen
+      last = r ? { ...r, unvollstaendig: true } : last;
     }
   } catch (e) {
     if (!last) throw describe(e);

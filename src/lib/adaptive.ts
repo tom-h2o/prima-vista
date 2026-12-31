@@ -41,6 +41,20 @@ export function updateStat(prev: NoteStat | undefined, item: NoteItem, correct: 
   };
 }
 
+/**
+ * Fasst mehrere Antworten auf eine Note so zusammen, dass die Datenbank sie selbst dazurechnen kann:
+ * `fresh` ist die Statistik ohne Vorgeschichte, sonst gilt neuer Mittelwert = alter * keep + add.
+ */
+export function statStep(item: NoteItem, answers: { correct: boolean; timeMs: number }[]) {
+  const from = (prev?: NoteStat) => answers.reduce<NoteStat | undefined>((s, a) => updateStat(s, item, a.correct, a.timeMs), prev)!;
+  const zero = from({ clef: item.clef, midi: item.midi, attempts: 1, correct: 0, totalTimeMs: 0, errorAvg: 0, timeAvg: 0 });
+  return {
+    fresh: from(),
+    error: { keep: (1 - ERROR_ALPHA) ** answers.length, add: zero.errorAvg },
+    time: { keep: (1 - TIME_ALPHA) ** answers.length, add: zero.timeAvg },
+  };
+}
+
 /** Wie viele Noten später eine falsch beantwortete Note wiederkommt. */
 export const RETRY_GAP = 3;
 

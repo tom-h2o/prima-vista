@@ -42,23 +42,24 @@ class PianoAudio {
     return this.ctx;
   }
 
-  /** Lädt alle Samples (darf vor der ersten Berührung passieren). */
+  /** Lädt alle Samples, die noch fehlen (darf vor der ersten Berührung passieren). */
   preload(): Promise<void> {
     if (this.loading) return this.loading;
-    const ctx = this.ensureContext();
+    const missing = SAMPLES.filter((s) => !this.buffers.has(s.midi));
+    const ctx = missing.length ? this.ensureContext() : null;
     if (!ctx) return Promise.resolve();
     this.loading = Promise.all(
-      SAMPLES.map(async (s) => {
+      missing.map(async (s) => {
         try {
           const res = await fetch(s.url);
           const data = await res.arrayBuffer();
           const buf = await ctx.decodeAudioData(data);
           this.buffers.set(s.midi, buf);
         } catch {
-          /* einzelnes Sample fehlt: nächstes wird transponiert */
+          /* Bis zum nächsten Versuch wird das nächstgelegene transponiert */
         }
       }),
-    ).then(() => undefined);
+    ).then(() => void (this.loading = null));
     return this.loading;
   }
 
@@ -119,7 +120,8 @@ class PianoAudio {
   note(midi: number, when: number, dur: number, hand: "rh" | "lh"): { when: number; stop: () => void } {
     const ctx = this.ensureContext();
     const best = this.nearest(midi);
-    if (!ctx || best === null) return { when, stop: () => {} };
+    if (!ctx) return { when, stop: () => {} };
+    if (best === null) return this.synthNote(ctx, midi, when, dur, hand);
     const src = ctx.createBufferSource();
     src.buffer = this.buffers.get(best)!;
     src.playbackRate.value = Math.pow(2, (midi - best) / 12);
@@ -186,25 +188,41 @@ class PianoAudio {
     src.stop(now + 3);
   }
 
-  /** Ersatzklang, solange die Samples noch laden. */
-  private synth(ctx: AudioContext, midi: number) {
+  /** Ersatzklang, solange die Samples fehlen: drei Obertöne auf einen Regler */
+  private voices(ctx: AudioContext, midi: number, gain: GainNode, from: number, to: number): OscillatorNode[] {
     const freq = 440 * Math.pow(2, (midi - 69) / 12);
+    return [1, 0.35, 0.12].map((level, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = "sine";
+      osc.frequency.value = freq * (i + 1);
+      const g = ctx.createGain();
+      g.gain.value = level;
+      osc.connect(g).connect(gain);
+      osc.start(from);
+      osc.stop(to);
+      return osc;
+    });
+  }
+
+  private synth(ctx: AudioContext, midi: number) {
     const now = ctx.currentTime;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, now);
     gain.gain.linearRampToValueAtTime(0.25, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
     gain.connect(this.master!);
-    [1, 2, 3].forEach((h, i) => {
-      const osc = ctx.createOscillator();
-      osc.type = "sine";
-      osc.frequency.value = freq * h;
-      const g = ctx.createGain();
-      g.gain.value = [1, 0.35, 0.12][i];
-      osc.connect(g).connect(gain);
-      osc.start(now);
-      osc.stop(now + 1.5);
-    });
+    this.voices(ctx, midi, gain, now, now + 1.5);
+  }
+
+  private synthNote(ctx: AudioContext, midi: number, when: number, dur: number, hand: "rh" | "lh") {
+    const end = when + Math.max(0.08, dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0, when);
+    gain.gain.linearRampToValueAtTime(0.2, when + 0.01);
+    gain.gain.setTargetAtTime(0, end, 0.08);
+    gain.connect(this.handBus(ctx)[hand]);
+    const oscs = this.voices(ctx, midi, gain, when, end + 0.6);
+    return { when, stop: () => oscs.forEach((o) => this.cut(ctx, o, gain, when)) };
   }
 }
 
